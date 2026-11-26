@@ -779,7 +779,7 @@ const DirectoryAcademic = (() => {
       memoToggle.textContent=memosHidden?'面談メモを表示する':'面談メモを隠す';memoToggle.setAttribute('aria-expanded',String(!memosHidden));
       StepMeetingMemoView.render(area,rows,{emptyText:'面談メモはまだ登録されていません。'});
     },wrap,true);
-    const memoLink=make('a','この生徒のメモを追加・編集','btn secondary small');
+    const memoLink=make('a','📝 面談メモアプリへ（追加・編集）','btn secondary small');
     memoLink.href='meeting_memo.html?studentId='+encodeURIComponent(id);memoLink.target='_blank';memoLink.rel='noopener';
     memoBox.classList.add('academicMemoPanel');
     const memoHead=memoBox.children[0],memoBody=memoBox.children[1],memoControls=make('div',null,'academicControls');
