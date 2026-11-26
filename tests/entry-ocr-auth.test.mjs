@@ -26,8 +26,16 @@ test('entry OCR uses the portal session, preserves both files on 401, and retrie
       if (calls.length === 2) return { json: async () => ({
         success: true, passwordRequired: true, permissionLevel: '4', systemPortalSessionToken: 'fresh-token',
       }) };
+      const result = calls.length === 3 ? {
+        studentId: '999999', studentName: '架空テスト',
+        family: [{ relation: '父', job: '会社員' }, { relation: '母', job: 'パート' }],
+        entryInfo: { familyRequest: '' }, notes: '表面由来の誤分類',
+      } : {
+        notes: '教室での架空メモ', family: [{ relation: '父', job: 'パート' }],
+        entryInfo: { familyRequest: '裏面由来の誤分類' }, scores: [{ grade: '1年', term: '1' }],
+      };
       return { status: 200, ok: true, json: async () => ({
-        content: [{ text: '{"studentId":"999999","studentName":"架空テスト"}' }],
+        content: [{ text: JSON.stringify(result) }],
       }) };
     },
   });
@@ -48,9 +56,20 @@ test('entry OCR uses the portal session, preserves both files on 401, and retrie
   assert.equal(JSON.parse(calls[1].options.body).action, 'staffLogin');
   await vm.runInContext('startRead()', scope);
   assert.equal(calls[2].options.headers.Authorization, 'Bearer fresh-token');
-  const blocks = JSON.parse(calls[2].options.body).messages[0].content;
-  assert.deepEqual(blocks.filter(block => block.source).map(block => [block.type, block.source.media_type]),
-    [['image', 'image/jpeg'], ['document', 'application/pdf']]);
+  const [front, back] = calls.slice(2).map(call => JSON.parse(call.options.body).messages[0].content);
+  assert.equal(front.length, 2);
+  assert.equal(back.length, 2);
+  assert.match(front[0].text, /横罫線で1行を確定/);
+  assert.match(front[0].text, /枠内に記入がなければ必ず空文字/);
+  assert.match(back[0].text, /教室使用欄/);
+  assert.equal(front[1].source.media_type, 'image/jpeg');
+  assert.equal(back[1].source.media_type, 'application/pdf');
   assert.match(elements.get('msg').textContent, /読み取りが終わりました/);
   assert.match(elements.get('tbody').innerHTML || '', /架空テスト/);
+  assert.match(elements.get('tbody').innerHTML, /父 ／ 会社員<br>母 ／ パート/);
+  assert.match(elements.get('tbody').innerHTML, /ご家庭からのご要望<\/b> （空欄）/);
+  const [result] = JSON.parse(elements.get('jsonBox').value);
+  assert.equal(result.notes, '教室での架空メモ');
+  assert.equal(result.entryInfo.familyRequest, '');
+  assert.deepEqual(result.scores, []);
 });
