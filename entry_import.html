@@ -29,6 +29,15 @@ input[type=file]::file-selector-button{border:1px solid #b8cbe0;border-radius:8p
 <body>
 <header>エントリーシート読取</header>
 <main>
+  <section class="card" id="ocrAuth">
+    <h2>STEP認証（AI読み取り用）</h2>
+    <p class="small" id="ocrAuthStatus" role="status" aria-live="polite"></p>
+    <form id="ocrLogin" class="row" onsubmit="event.preventDefault(); loginOcr(this)">
+      <label class="small">講師番号 <input name="code" inputmode="numeric" autocomplete="username" required></label>
+      <label class="small">STEPパスワード <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">ログイン</button>
+    </form>
+  </section>
   <div class="card">
     <h2>表面・裏面をアップロード</h2>
     <p class="small">濃い青色のボタンが次の操作です。裏面がない場合は「裏面スキップ」を押してください。</p>
@@ -87,6 +96,44 @@ let entrySaved = false;
 let backSkipped = false;
 let readFinished = false;
 let reviewed = false;
+let ocrToken = portalOcrToken();
+let ocrLoginPending = false;
+
+function portalOcrToken(){
+  try{
+    const staff=JSON.parse(localStorage.getItem('stepStaffAppAuth') || 'null');
+    return ['2','3','4'].includes(String(staff?.permissionLevel))
+      && typeof staff.systemPortalSessionToken==='string' ? staff.systemPortalSessionToken : '';
+  }catch{return ''}
+}
+
+function showOcrAuth(message){
+  $('ocrAuthStatus').textContent=message;
+  $('ocrLogin').classList.toggle('hidden',!!ocrToken);
+}
+
+async function loginOcr(form){
+  if(ocrLoginPending)return;
+  ocrLoginPending=true;
+  const button=form.querySelector('button');
+  const password=form.elements.password;
+  button.disabled=true;
+  try{
+    const result=await api({action:'staffLogin',code:form.elements.code.value.trim(),password:password.value});
+    if(!result.success || result.passwordRequired!==true
+      || !['2','3','4'].includes(String(result.permissionLevel)) || !result.systemPortalSessionToken){
+      throw new Error('講師番号・パスワードまたは利用権限を確認してください。');
+    }
+    ocrToken=result.systemPortalSessionToken;
+    showOcrAuth('ログイン済み。AI読み取りを利用できます。');
+  }catch(e){
+    showOcrAuth(e.message);
+  }finally{
+    password.value='';
+    button.disabled=false;
+    ocrLoginPending=false;
+  }
+}
 
 function updateNavigation(){
   const hasResult=results.some(r=>r && !r.error);
@@ -165,6 +212,11 @@ async function startRead(){
   if(busy)return;
   if(!sideFiles.front || (!sideFiles.back && !backSkipped))return;
   if(!fileGroups.length){say('先に画像またはPDFを選択してください','err');return}
+  if(!ocrToken){
+    say('STEP認証でログインしてから読み取りを再実行してください。選択したファイルは保持しています。','err');
+    $('ocrAuth').scrollIntoView({block:'center'});
+    return;
+  }
   entrySaved=false;readFinished=false;reviewed=false;editMode=false;results=[];
   $('editBtn').textContent='編集';$('jsonBox').readOnly=true;renderResults();setBusy(true);
   for(let i=0;i<fileGroups.length;i++){
@@ -182,8 +234,10 @@ async function readEntrySheets(files){
   const content=[];
   for(const item of files){
     const file = item.file;
+    const isPdf=file.type==='application/pdf' || (!file.type && /\.pdf$/i.test(file.name));
+    if(!isPdf && !file.type.startsWith('image/'))throw new Error(item.label+'には画像またはPDFを選択してください。');
     content.push({type:'text',text:`次のファイルは${item.label}です。${item.side === 'front' ? 'エントリーシート表面として読んでください。' : '中学生成績・志望校シート裏面として読んでください。左側が定期テスト、右側が通知表です。'}`});
-    content.push({type:file.type.startsWith('image/')?'image':'document',source:{type:'base64',media_type:file.type,data:await toBase64(file)}});
+    content.push({type:isPdf?'document':'image',source:{type:'base64',media_type:isPdf?'application/pdf':file.type,data:await toBase64(file)}});
   }
   content.push({type:'text',text:`これは個別指導Stepの入塾書類です。エントリーシートと中学生成績シートが含まれる場合があります。
 読み取れる内容を推測で補いすぎず、次のJSON形式だけで返してください。前置き、説明、Markdownは禁止です。
@@ -211,10 +265,14 @@ async function readEntrySheets(files){
  "wish":{"pub1name":"","pub1dept":"","pub2name":"","pub2dept":"","priv1name":"","priv1dept":"","priv2name":"","priv2dept":""},
  "notes":""
 }`});
-  const token=localStorage.getItem('adminSystemPortalSessionToken')||sessionStorage.getItem('adminSystemPortalSessionToken');
-  if(!token)throw new Error('STEPへのログインが必要です。ログイン後に再実行してください。');
-  const resp=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({messages:[{role:'user',content}]})});
-  const data=await resp.json();
+  const resp=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ocrToken},body:JSON.stringify({messages:[{role:'user',content}]})});
+  if(resp.status===401){
+    ocrToken='';
+    showOcrAuth('STEP認証で再度ログインしてください。');
+    $('ocrAuth').scrollIntoView({block:'center'});
+    throw new Error('STEP認証で再度ログインしてください');
+  }
+  const data=await resp.json().catch(()=>({}));
   if(!resp.ok)throw new Error(data.message||'AIサーバーエラー ('+resp.status+')');
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
   const raw=(data.content||[]).map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
@@ -392,6 +450,7 @@ async function resizeImage(file){
 function loadImage(src){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>res(img);img.onerror=rej;img.src=src})}
 function toBase64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(file)})}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+showOcrAuth(ocrToken?'STEPポータルのログインで読み取れます。':'講師番号とSTEPパスワードでログインしてください。');
 updateNavigation();
 </script>
 </body>
