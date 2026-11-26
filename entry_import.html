@@ -77,7 +77,7 @@ input[type=file]::file-selector-button{border:1px solid #b8cbe0;border-radius:8p
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const GAS = 'https://script.google.com/macros/s/AKfycbypkUc0MqZ07E7pZRglNPeRM56WbCcuWaLpRzi9bVFcPklHDxaaLC7GfzG6ozTGCbEX/exec';
-const AI_API = 'https://juku-card-system.onrender.com/api/read-card';
+const AI_API = 'https://juku-card-system.onrender.com/api/referral/read-card';
 let sideFiles = { front:null, back:null };
 let fileGroups = [];
 let results = [];
@@ -174,7 +174,7 @@ async function startRead(){
     renderQueue();renderResults();
   }
   readFinished=true;setBusy(false);
-  say(results.some(r=>r && !r.error)?'読み取りが終わりました。「編集」「キャンセル」「編集せずにアップロードする」を選択できます。':'読み取りに失敗しました。もう一度「読み取り」を押してください。',results.some(r=>r && !r.error)?'ok':'err');
+  say(results.some(r=>r && !r.error)?'読み取りが終わりました。「編集」「キャンセル」「編集せずにアップロードする」を選択できます。':'読み取りに失敗しました：'+(results.find(r=>r&&r.error)?.error||'通信エラー')+'。画像を保持しています。再実行できます。',results.some(r=>r && !r.error)?'ok':'err');
 
 }
 
@@ -211,8 +211,11 @@ async function readEntrySheets(files){
  "wish":{"pub1name":"","pub1dept":"","pub2name":"","pub2dept":"","priv1name":"","priv1dept":"","priv2name":"","priv2dept":""},
  "notes":""
 }`});
-  const resp=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:'server',model:'claude-opus-4-5',messages:[{role:'user',content}]})});
+  const token=localStorage.getItem('adminSystemPortalSessionToken')||sessionStorage.getItem('adminSystemPortalSessionToken');
+  if(!token)throw new Error('STEPへのログインが必要です。ログイン後に再実行してください。');
+  const resp=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({messages:[{role:'user',content}]})});
   const data=await resp.json();
+  if(!resp.ok)throw new Error(data.message||'AIサーバーエラー ('+resp.status+')');
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
   const raw=(data.content||[]).map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
   const parsed=JSON.parse(raw);
