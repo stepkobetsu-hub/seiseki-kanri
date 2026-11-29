@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {documentAction,uploadDocument,cleanDocument,requireActor,MAX_BYTES} from '../supabase/functions/staff-documents-v1/core.mjs';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const id='00000000-0000-4000-a000-000000000001',fileId='00000000-0000-4000-a000-000000000002',mutationId='00000000-0000-4000-a000-000000000003';
+const doc={id,title:'冬休み講習案内',category:'季節講習',campus:'神領校',academic_year:'2026年度',grades:['中1'],description:'料金と申込',archived:false,pinned:true,current_file_id:fileId};
+const actor={code:'test-staff',level:3};
+test('all staff can read; levels 1 and 2 cannot save, regardless of body claims',async()=>{
+ for(const level of [1,2,3,4])assert.equal((await documentAction({action:'list'},{code:'test',level},{list:async()=>[doc]})).documents.length,1);
+ for(const level of [1,2])await assert.rejects(documentAction({action:'save',permissionLevel:4,document:doc,revision:0,mutationId},{code:'test',level},{}),e=>e.status===403);
+ for(const a of [null,{code:'',level:4},{code:'test',level:0}])assert.throws(()=>requireActor(a),e=>e.status===401);
+});
+test('metadata accepts optional grades, rejects oversized or invalid input and query injection IDs',()=>{
+ assert.equal(cleanDocument(doc).title,doc.title);assert.deepEqual(cleanDocument({...doc,grades:[]}).grades,[]);
+ for(const change of [{id:id+'&select=*'},{title:''},{title:'a'.repeat(151)},{category:'任意'},{academic_year:'2026'},{campus:'外部校'},{grades:['不明']},{archived:'false'},{description:'a'.repeat(2001)}])assert.throws(()=>cleanDocument({...doc,...change}));
+});
+test('save passes a stable content hash for atomic replay and optimistic concurrency',async()=>{
+ const calls=[];const deps={save:async(...args)=>{calls.push(args);return {success:true};}};
+ await documentAction({action:'save',document:doc,revision:1,mutationId},actor,deps);
+ await documentAction({action:'save',document:doc,revision:1,mutationId},actor,deps);
+ assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0][1],1);assert.equal(calls[0][2],actor.code);assert.match(calls[0][4],/^[0-9a-f]{64}$/);
+});
+test('only PDFs linked to a saved document can be opened, including old versions',async()=>{
+ let signed=false;const deps={isLinked:async()=>false,sign:async()=>{signed=true;}};
+ await assert.rejects(documentAction({action:'open',id,fileId},actor,deps),e=>e.status===404);assert.equal(signed,false);
+ const result=await documentAction({action:'open',id,fileId},actor,{isLinked:async()=>true,file:async()=>({document_id:id,path:'old.pdf',name:'旧版.pdf'}),sign:async path=>'signed:'+path});assert.equal(result.url,'signed:old.pdf');
+ await assert.rejects(documentAction({action:'open',id,fileId},actor,{isLinked:async()=>true,file:async()=>({document_id:mutationId})}),e=>e.status===404);
+});
+function form(file=new File(['%PDF-1.7\nexample\n%%EOF'],'案内.pdf',{type:'application/pdf'})){
+ const f=new FormData();f.set('documentId',id);f.set('fileId',fileId);f.set('file',file);return f;
+}
+test('upload validates bytes and size, retries idempotently, rejects changed content',async()=>{
+ let row,puts=0;const deps={file:async()=>row,put:async()=>puts++,insertFile:async r=>{row=r;}};
+ const first=await uploadDocument(form(),actor,deps);assert.equal(first.file.document_id,id);assert.equal(puts,1);
+ await uploadDocument(form(),actor,deps);assert.equal(puts,1);
+ await assert.rejects(uploadDocument(form(new File(['%PDF-1.7\ndifferent'],'案内.pdf')),actor,deps),e=>e.status===409);
+ await assert.rejects(uploadDocument(form(new File(['<html>fake</html>'],'fake.pdf')),actor,deps),e=>e.status===400);
+ const huge={get:k=>k==='documentId'?id:k==='fileId'?fileId:{size:MAX_BYTES+1,arrayBuffer:async()=>new ArrayBuffer(0)}};
+ await assert.rejects(uploadDocument(huge,actor,deps),e=>e.status===413);
+ await assert.rejects(uploadDocument(form(),{code:'reader',level:2},deps),e=>e.status===403);
+ await assert.rejects(uploadDocument(form(),{code:'other',level:3},deps),e=>e.status===409);
+});
