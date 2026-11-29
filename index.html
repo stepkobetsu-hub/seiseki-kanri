@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20260704-header2 -->
+<!-- staff-app-version:20261130-bright-main-tools -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -304,6 +304,23 @@ textarea{
 .cardSortDragging,.cardSortDragging *{cursor:grabbing!important;user-select:none!important}
 .cardSortHint{margin:0 0 12px;color:#52667c;font-size:.85rem;line-height:1.6}
 .cardSortStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Main staff tools: bright backgrounds with readable dark text. */
+.app.featured{
+  background:var(--feature-bg);
+  border:2px solid var(--feature-border);
+  color:#17324d;
+}
+.app.featured:hover{border-color:var(--feature-accent);box-shadow:0 14px 28px rgba(31,52,78,.14)}
+.app.featured .ico{background:rgba(255,255,255,.8);color:var(--feature-accent);flex-shrink:0}
+.app.featured .desc{color:#36516b}
+.app.featured .go{color:var(--feature-accent)}
+.featured-documents{--feature-bg:#fff3bf;--feature-border:#f4c95d;--feature-accent:#775200}
+.featured-meeting{--feature-bg:#ffe3d2;--feature-border:#f4ad84;--feature-accent:#8c3f15}
+.featured-reports{--feature-bg:#dcfce7;--feature-border:#7ad8a5;--feature-accent:#15633b}
+.featured-messages{--feature-bg:#dff3ff;--feature-border:#85c9f1;--feature-accent:#145a88}
+.featured-grades{--feature-bg:#eee5ff;--feature-border:#bba0f4;--feature-accent:#5c3c92}
+.featured-scanner{--feature-bg:#ffe3ed;--feature-border:#f0a4c0;--feature-accent:#963959}
 </style>
 </head>
 <body>
@@ -340,17 +357,8 @@ textarea{
     </div>
 
     <p id="cardSortHint" class="cardSortHint">カード右上の「⠿」をドラッグすると順番を変更できます。並び順はこのブラウザーに保存されます。</p>
-    <div class="grid">\n<a class="app primary" href="timetable.html"><div><div class="appTitle"><span class="ico">🗓️</span><span>時間割</span></div><p class="desc">神領校・大手町校の時間割を追加作成、振替・担当変更し、日々の案内を印刷します。権限1以上。</p></div><div class="go">開く</div></a>
-
-      <a class="app primary" href="https://step-name-badge.mintcocoajasmine.chatgpt.site" target="_blank" rel="noopener noreferrer">
-        <div>
-          <div class="appTitle"><span class="ico">🏷️</span><span>講師名札印刷</span></div>
-          <p class="desc">講師を名前・よみ・ローマ字・コードで検索し、QR入りの二つ折り名札をA4一枚で印刷します。管理者用です。</p>
-        </div>
-        <div class="go">開く</div>
-      </a>
-
-      <a class="app primary" id="staffDocumentsCard" href="staff_documents.html">
+    <div class="grid">
+      <a data-home-priority="1" class="app featured featured-documents" id="staffDocumentsCard" href="staff_documents.html">
         <div>
           <div class="appTitle"><span class="ico">📂</span><span>配布物・資料</span></div>
           <p class="desc">講習案内・模試・進路資料を分類、校舎、年度、対象で検索。PDFの閲覧・ダウンロード・印刷。登録・差し替えは権限3以上。</p>
@@ -358,7 +366,7 @@ textarea{
         <div class="go">資料を探す</div>
       </a>
 
-      <a class="app primary" href="meeting_memo.html">
+      <a data-home-priority="2" class="app featured featured-meeting" href="meeting_memo.html">
         <div>
           <div class="appTitle"><span class="ico">🗒️</span><span>面談メモ</span></div>
           <p class="desc">面談・電話・相談内容を登録します。生徒別の履歴確認にも使います。</p>
@@ -366,10 +374,44 @@ textarea{
         <div class="go">開く</div>
       </a>
 
-      <a class="app primary" href="classroom_reports.html">
+      <a data-home-priority="3" class="app featured featured-reports" href="classroom_reports.html">
         <div>
           <div class="appTitle"><span class="ico">🌟</span><span>良いことや行事予定</span></div>
           <p class="desc">教室であった良いことや生徒の頑張り、行事予定を報告します。写真・PDFも添付できます。</p>
+        </div>
+        <div class="go">開く</div>
+      </a>
+
+      <a data-home-priority="4" class="app featured featured-messages" href="https://stepkobetsu-hub.github.io/step-message-center/">
+        <div>
+          <div class="appTitle"><span class="ico"><img src="icons/message-center-icon.png" alt=""></span><span>STEP配信システム</span></div>
+          <p class="desc">個別送信・添付・履歴・欠席確認</p>
+        </div>
+        <div class="go">開く</div>
+      </a>
+
+      <a data-home-priority="5" class="app featured featured-grades" href="admin.html">
+        <div>
+          <div class="appTitle"><span class="ico">📊</span><span>成績管理システム</span></div>
+          <p class="desc">権限1以上で、成績、通知表、志望校、生徒情報を確認・管理します。</p>
+        </div>
+        <div class="go">開く</div>
+      </a>
+
+      <a data-home-priority="6" class="app featured featured-scanner" href="past_exam_scanner_install.html">
+        <div>
+          <div class="appTitle"><span class="ico">📷</span><span>過去問スキャン・アップロード</span></div>
+          <p class="desc">Androidは専用アプリで撮影・補正から登録まで。iPhoneは「ファイル」でスキャンしたPDFをWeb版で登録します。アプリのダウンロード・Web版・QR案内はこちら。</p>
+        </div>
+        <div class="go">Android・iPhoneの入口を開く</div>
+      </a>
+
+      <a class="app primary" href="timetable.html"><div><div class="appTitle"><span class="ico">🗓️</span><span>時間割</span></div><p class="desc">神領校・大手町校の時間割を追加作成、振替・担当変更し、日々の案内を印刷します。権限1以上。</p></div><div class="go">開く</div></a>
+
+      <a class="app primary" href="https://step-name-badge.mintcocoajasmine.chatgpt.site" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico">🏷️</span><span>講師名札印刷</span></div>
+          <p class="desc">講師を名前・よみ・ローマ字・コードで検索し、QR入りの二つ折り名札をA4一枚で印刷します。管理者用です。</p>
         </div>
         <div class="go">開く</div>
       </a>
@@ -380,14 +422,6 @@ textarea{
           <p class="desc">教室からの報告や広報の話題、AIへの制作依頼・原稿を確認します。権限3・4のスタッフ用です。</p>
         </div>
         <div class="go">別ページで開く</div>
-      </a>
-
-      <a class="app" href="https://stepkobetsu-hub.github.io/step-message-center/">
-        <div>
-          <div class="appTitle"><span class="ico"><img src="icons/message-center-icon.png" alt=""></span><span>STEP配信システム</span></div>
-          <p class="desc">個別送信・添付・履歴・欠席確認</p>
-        </div>
-        <div class="go">開く</div>
       </a>
 
       <a class="app primary" href="https://stepkobetsu-hub.github.io/step-message-center/exam_ticket.html" target="_blank" rel="noopener noreferrer">
@@ -438,14 +472,6 @@ textarea{
         <div class="go">開く</div>
       </a>
 
-      <a class="app" href="admin.html">
-        <div>
-          <div class="appTitle"><span class="ico">📊</span><span>成績管理システム</span></div>
-          <p class="desc">権限1以上で、成績、通知表、志望校、生徒情報を確認・管理します。</p>
-        </div>
-        <div class="go">開く</div>
-      </a>
-
       <a class="app" href="entry_import.html">
         <div>
           <div class="appTitle"><span class="ico">📝</span><span>エントリーシート読取</span></div>
@@ -486,14 +512,6 @@ textarea{
         <div class="go">開く</div>
       </a>
 
-      <a class="app" href="past_exam_scanner_install.html">
-        <div>
-          <div class="appTitle"><span class="ico">📷</span><span>過去問スキャン・アップロード</span></div>
-          <p class="desc">Androidは専用アプリで撮影・補正から登録まで。iPhoneは「ファイル」でスキャンしたPDFをWeb版で登録します。アプリのダウンロード・Web版・QR案内はこちら。</p>
-        </div>
-        <div class="go">Android・iPhoneの入口を開く</div>
-      </a>
-
       <a class="app" href="https://stepkobetsu-hub.github.io/student-QR/delivery_failures.html?v=5ce2c765" target="_blank" rel="noopener noreferrer">
         <div>
           <div class="appTitle"><span class="ico"><img src="icons/delivery-failure-icon.svg?v=20260728" alt=""></span><span>不達メール管理</span></div>
@@ -525,6 +543,7 @@ textarea{
         </div>
         <div class="go">開く</div>
       </a>
+
     </div>
   </section>
 </main>
@@ -879,6 +898,7 @@ async function saveAdminQrData(){
   const grid = document.querySelector('#homePage .grid');
   if (!grid) return;
   const prefix = 'stepStaffAppCardOrder:v1:';
+  const priorityRevision = 'stepStaffAppPriority:20261130:';
   const slots = [];
   let storageKey = '';
   let drag = null;
@@ -939,7 +959,21 @@ async function saveAdminQrData(){
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
       if (Array.isArray(saved)) keys = saved.filter(key => typeof key === 'string');
     } catch (error) { /* Fall back to the original order. */ }
+    const priorityKey = priorityRevision + (code || 'default');
+    let promote = true;
+    try { promote = localStorage.getItem(priorityKey) !== '1'; } catch (error) {}
+    if (promote) {
+      const priority = slots.filter(slot => slot.querySelector('[data-home-priority]'))
+        .map(slot => slot.dataset.cardKey);
+      keys = priority.concat(keys.filter(key => !priority.includes(key)));
+    }
     applyOrder(keys);
+    if (promote) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(order()));
+        localStorage.setItem(priorityKey, '1');
+      } catch (error) { /* The main tools still appear first when storage is unavailable. */ }
+    }
   }
   function begin(slot, mode, event) {
     drag = { slot, mode, original: order(), x: event.clientX, y: event.clientY,
