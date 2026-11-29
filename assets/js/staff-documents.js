@@ -29,13 +29,18 @@ function norm(s){return String(s||'').normalize('NFKC').toLocaleLowerCase('ja').
 function date(s){return new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric'}).format(new Date(s));}
 function size(n){return (n/1024/1024).toFixed(1)+'MB';}
 function button(text,fn,cls='button'){const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;}
+function guideOrder(d){
+ if(d.pinned&&d.category==='季節講習'&&d.title.includes('冬休み講習案内'))return d.campus==='大手町校'?0:d.campus==='神領校'?1:2;
+ return 2;
+}
 function render(){
  const terms=norm($('search').value).split(' ').filter(Boolean),category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=documents.filter(d=>(!d.archived||$('showPast').checked)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&terms.every(t=>norm([d.title,d.description,d.category,d.campus,d.academic_year,...d.grades,d.file?.name].join(' ')).includes(t)));
+ const filtered=documents.filter(d=>(!d.archived||$('showPast').checked)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&terms.every(t=>norm([d.title,d.description,d.category,d.campus,d.academic_year,...d.grades,d.file?.name].join(' ')).includes(t))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
  $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('documentList').replaceChildren();
  if(!filtered.length){$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「過去の資料も表示」をお試しください。','empty'));return;}
  for(const d of filtered){
   const a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
+  if(d.campus!=='共通')a.append(node('div',d.campus,'campusbanner '+(d.campus==='大手町校'?'otemachi':'jinryo')));
   if(d.pinned)tags.append(node('span','★ お気に入り','tag gold'));if(d.archived)tags.append(node('span','過去の資料','tag past'));
   for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag'));a.append(tags,node('h3',d.title));
   if(d.grades.length)a.append(node('p',d.grades.join('・'),'muted'));if(d.description)a.append(node('p',d.description,'description'));
