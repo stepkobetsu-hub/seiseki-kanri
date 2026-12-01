@@ -625,7 +625,7 @@ tr:hover td{background:var(--primary-lt)}
       </div>
     </div>
     <div class="card">
-      <p id="reportConfirmNote">年度と学期を確認してください。</p><button type="button" id="reportChangeButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">変更する →</button><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
+      <p id="reportConfirmNote">年度と学期を確認してください。</p><button type="button" id="reportChangeButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">入力する →</button><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
       <div class="cardHead">📒 通知表入力 <span id="reportConfirmedLabel" style="color:#a34b0c;font-weight:800"></span> <span id="rpStatus" class="saveMsg pending"></span></div>
       <div class="subGrp">
         <div class="subGrpHead">5教科（1〜5）</div>
@@ -2336,7 +2336,7 @@ async function loadReport() {
   button.replaceChildren(title,detail);
   button.disabled=false;
   document.getElementById('reportChangeButton').disabled=false;
-  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、「変更する」ボタンを押してください。';
+  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、「入力する」ボタンを押してください。';
   const d = r.data || {};
   ['jpn','soc','math','sci','eng','mus','art','pe','tech'].forEach(k => {
     const el = document.getElementById('rp_' + k);
