@@ -32,6 +32,10 @@ input[type=file]::file-selector-button{border:1px solid #b8cbe0;border-radius:8p
   <section class="card" id="ocrAuth">
     <h2>STEP認証（AI読み取り用）</h2>
     <p class="small" id="ocrAuthStatus" role="status" aria-live="polite"></p>
+    <div id="ocrSessionActions" class="row" style="margin:8px 0">
+      <button class="btn" type="button" onclick="resetOcrLogin(true)">再ログイン</button>
+      <button class="btn" type="button" onclick="resetOcrLogin(false)">ログアウト（AI読み取り用）</button>
+    </div>
     <form id="ocrLogin" class="row" onsubmit="event.preventDefault(); loginOcr(this)">
       <label class="small">講師番号 <input name="code" inputmode="numeric" autocomplete="username" required></label>
       <label class="small">STEPパスワード <input name="password" type="password" autocomplete="current-password" required></label>
@@ -96,7 +100,7 @@ let entrySaved = false;
 let backSkipped = false;
 let readFinished = false;
 let reviewed = false;
-let ocrToken = portalOcrToken();
+let ocrToken = sessionStorage.getItem('stepEntryOcrSignedOut')==='1' ? '' : portalOcrToken();
 let ocrLoginPending = false;
 
 function portalOcrToken(){
@@ -110,6 +114,14 @@ function portalOcrToken(){
 function showOcrAuth(message){
   $('ocrAuthStatus').textContent=message;
   $('ocrLogin').classList.toggle('hidden',!!ocrToken);
+  $('ocrSessionActions').classList.toggle('hidden',!ocrToken);
+}
+function resetOcrLogin(focus){
+  if(ocrLoginPending)return;
+  ocrToken='';
+  sessionStorage.setItem('stepEntryOcrSignedOut','1');
+  showOcrAuth('講師番号とSTEPパスワードでログインしてください。選択済みのファイルは保持しています。');
+  if(focus)$('ocrLogin').elements.code.focus();
 }
 
 async function loginOcr(form){
@@ -125,6 +137,7 @@ async function loginOcr(form){
       throw new Error('講師番号・パスワードまたは利用権限を確認してください。');
     }
     ocrToken=result.systemPortalSessionToken;
+    sessionStorage.removeItem('stepEntryOcrSignedOut');
     showOcrAuth('ログイン済み。AI読み取りを利用できます。');
   }catch(e){
     showOcrAuth(e.message);
@@ -299,6 +312,7 @@ async function requestEntryOcr(item,prompt){
   const resp=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ocrToken},body:JSON.stringify({messages:[{role:'user',content}]})});
   if(resp.status===401){
     ocrToken='';
+    sessionStorage.setItem('stepEntryOcrSignedOut','1');
     showOcrAuth('STEP認証で再度ログインしてください。');
     $('ocrAuth').scrollIntoView({block:'center'});
     throw new Error('STEP認証で再度ログインしてください');
