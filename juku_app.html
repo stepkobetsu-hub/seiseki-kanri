@@ -296,7 +296,7 @@ tr:hover td{background:var(--primary-lt)}
           <label style="display:flex;align-items:center;gap:6px">年度 <select id="selYear" onchange="changeScoreSelection()"></select></label>
           <label style="display:flex;align-items:center;gap:6px">テスト <select id="selTerm" onchange="changeScoreSelection()"></select></label>
         </div>
-        <div id="scoreConfirmNote" style="margin-bottom:8px">年度と回が合っていたら、下の青いボタンを押してください。</div>
+        <div id="scoreConfirmNote" style="margin-bottom:8px">年度と回が合っていたら、下の青いボタンを押してください。 ↓</div>
         <button id="scoreConfirmButton" class="btn btn-primary" disabled onclick="confirmScoreTarget()">点数を読み込み中…</button>
       </div>
       <div class="cardHead" style="margin-top:18px">② 点数を入力・修正 <strong id="scoreTarget" style="color:#b45309;font-size:1.1rem"></strong></div>
@@ -1501,7 +1501,7 @@ function loadScore() {
   confirmButton.disabled = !tm;
   if (tm) setScoreConfirmLabel(target, 'このテストの点数を入力・修正する');
   else confirmButton.textContent = 'テストの回を選択してください';
-  document.getElementById('scoreConfirmNote').textContent = tm ? '年度と回が合っていたら、下の青いボタンを押してください。' : '年度とテストの回を選択してください。';
+  document.getElementById('scoreConfirmNote').textContent = tm ? '年度と回が合っていたら、下の青いボタンを押してください。 ↓' : '年度とテストの回を選択してください。';
   const sc = myScores.find(s => String(s.year) === yr && String(s.term) === tm);
   const flds = ['jpn','soc','math','sci','eng','total5','rank5','mus','art','pe','tech','total9','rank9',
                 'avg_jpn','avg_soc','avg_math','avg_sci','avg_eng','avg_total5'];
@@ -2334,7 +2334,7 @@ async function loadReport() {
   detail.textContent='この学期の通知表を入力・修正する';
   button.replaceChildren(title,detail);
   button.disabled=false;
-  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、下の青いボタンを押してください。';
+  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、下の青いボタンを押してください。 ↓';
   const d = r.data || {};
   ['jpn','soc','math','sci','eng','mus','art','pe','tech'].forEach(k => {
     const el = document.getElementById('rp_' + k);
