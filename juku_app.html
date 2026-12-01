@@ -215,6 +215,7 @@ tr:hover td{background:var(--primary-lt)}
 @keyframes scoreConfirmPulse{0%,100%{background:#1a56a0;box-shadow:0 0 0 0 rgba(26,86,160,.15)}50%{background:#3684d8;box-shadow:0 0 0 6px rgba(26,86,160,.22)}}
 @media(prefers-reduced-motion:reduce){#scoreConfirmButton:not(:disabled){animation:none;box-shadow:0 0 0 4px rgba(26,86,160,.22)}}
 #reportConfirmButton{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:12px;min-height:76px;padding:22px 18px;width:100%;line-height:1.5;white-space:normal;margin-bottom:16px;max-width:100%}
+#reportChangeButton{display:block;margin:10px 0 12px auto;padding:10px 24px;font-size:1rem;font-weight:800;border-radius:8px}
 #reportConfirmButton .reportConfirmTarget{font-size:1.55rem;font-weight:900;line-height:1.3;white-space:pre}
 #reportConfirmButton .reportConfirmAction{font-size:.85rem;font-weight:400;white-space:pre-line;text-align:left}
 
@@ -624,7 +625,7 @@ tr:hover td{background:var(--primary-lt)}
       </div>
     </div>
     <div class="card">
-      <p id="reportConfirmNote">年度と学期を確認してください。</p><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
+      <p id="reportConfirmNote">年度と学期を確認してください。</p><button type="button" id="reportChangeButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">変更する →</button><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
       <div class="cardHead">📒 通知表入力 <span id="reportConfirmedLabel" style="color:#a34b0c;font-weight:800"></span> <span id="rpStatus" class="saveMsg pending"></span></div>
       <div class="subGrp">
         <div class="subGrpHead">5教科（1〜5）</div>
@@ -2283,6 +2284,7 @@ function confirmReportTarget() {
   document.getElementById('reportConfirmedLabel').textContent=loadedReportYear+'年度・'+document.getElementById('rpSemester').selectedOptions[0].textContent;
   document.querySelectorAll('#sTab_report input, #sTab_report .saveRow button').forEach(el=>el.disabled=false);
   document.getElementById('reportConfirmButton').disabled=true;
+  document.getElementById('reportChangeButton').disabled=true;
   document.getElementById('reportConfirmNote').textContent='確認済み。下の評定欄に入力してください。';
   document.getElementById('rp_jpn').focus();
 }
@@ -2311,6 +2313,7 @@ async function loadReport() {
   document.querySelectorAll('#sTab_report input').forEach(el=>el.value='');
   const button=document.getElementById('reportConfirmButton');
   button.disabled=true; button.textContent='通知表を読み込み中…';
+  document.getElementById('reportChangeButton').disabled=true;
   const year = document.getElementById('rpYear').value;
   const semester = document.getElementById('rpSemester').value;
   if (!year || !semester) return;
@@ -2332,7 +2335,8 @@ async function loadReport() {
   detail.textContent='この学期の\n通知表を入力・\n修正する';
   button.replaceChildren(title,detail);
   button.disabled=false;
-  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、青いボタンを押してください。';
+  document.getElementById('reportChangeButton').disabled=false;
+  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、「変更する」ボタンを押してください。';
   const d = r.data || {};
   ['jpn','soc','math','sci','eng','mus','art','pe','tech'].forEach(k => {
     const el = document.getElementById('rp_' + k);
