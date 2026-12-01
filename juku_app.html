@@ -209,15 +209,14 @@ tr:hover td{background:var(--primary-lt)}
 
 #scoreConfirmButton{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:12px;font-size:1.275rem;padding:13.5px 18px;width:100%;max-width:100%;white-space:normal;line-height:1.4}
 #scoreConfirmButton .scoreConfirmTarget{display:block;font-size:1.55rem;font-weight:900;line-height:1.3;white-space:pre;word-break:normal}
-#scoreConfirmButton .scoreConfirmAction{display:block;font-size:.85rem;font-weight:400;margin-top:0;white-space:pre-line;text-align:left;word-break:normal}
+#scoreConfirmButton .scoreConfirmAction{display:block;width:100%;font-size:clamp(1.1rem,3.6vw,2rem);font-weight:800;line-height:1.4;white-space:normal;text-align:center;word-break:normal}
 #scoreConfirmButton:not(:disabled){animation:scoreConfirmPulse 1.8s ease-in-out infinite}
 #scoreConfirmButton:disabled{animation:none;opacity:.65;cursor:default}
 @keyframes scoreConfirmPulse{0%,100%{background:#1a56a0;box-shadow:0 0 0 0 rgba(26,86,160,.15)}50%{background:#3684d8;box-shadow:0 0 0 6px rgba(26,86,160,.22)}}
 @media(prefers-reduced-motion:reduce){#scoreConfirmButton:not(:disabled){animation:none;box-shadow:0 0 0 4px rgba(26,86,160,.22)}}
 #reportConfirmButton{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:12px;min-height:76px;padding:22px 18px;width:100%;line-height:1.5;white-space:normal;margin-bottom:16px;max-width:100%}
-#scoreChangeButton,#reportChangeButton{display:block;margin:10px 0 12px auto;padding:10px 24px;font-size:1rem;font-weight:800;border-radius:8px}
 #reportConfirmButton .reportConfirmTarget{font-size:1.55rem;font-weight:900;line-height:1.3;white-space:pre}
-#reportConfirmButton .reportConfirmAction{font-size:.85rem;font-weight:400;white-space:pre-line;text-align:left}
+#reportConfirmButton .reportConfirmAction{display:block;width:100%;font-size:clamp(1.1rem,3.6vw,2rem);font-weight:800;line-height:1.4;white-space:normal;text-align:center;word-break:normal}
 
 #studentPage>.tabBar{gap:8px;padding:8px}
 #studentPage>.tabBar>.tabBtn{color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);font-size:.9rem;font-weight:700;padding:12px 6px}
@@ -226,6 +225,7 @@ tr:hover td{background:var(--primary-lt)}
 #reportConfirmButton:not(:disabled){animation:scoreConfirmPulse 1.8s ease-in-out infinite}
 #reportConfirmButton:disabled{animation:none;opacity:.65;cursor:default}
 @media(prefers-reduced-motion:reduce){#reportConfirmButton:not(:disabled){animation:none;box-shadow:0 0 0 4px rgba(26,86,160,.22)}}
+@media(max-width:600px){#scoreConfirmButton,#reportConfirmButton{grid-template-columns:minmax(0,1fr);gap:8px;text-align:center;padding:16px 12px}#scoreConfirmButton .scoreConfirmTarget,#reportConfirmButton .reportConfirmTarget{white-space:normal;font-size:1.35rem}#scoreConfirmButton .scoreConfirmAction,#reportConfirmButton .reportConfirmAction{font-size:1.15rem}}
 </style>
 </head>
 <body>
@@ -295,8 +295,7 @@ tr:hover td{background:var(--primary-lt)}
           <label style="display:flex;align-items:center;gap:6px">年度 <select id="selYear" onchange="changeScoreSelection()"></select></label>
           <label style="display:flex;align-items:center;gap:6px">テスト <select id="selTerm" onchange="changeScoreSelection()"></select></label>
         </div>
-        <div id="scoreConfirmNote" style="margin-bottom:8px">年度と回が合っていたら、「入力する」ボタンを押してください。</div>
-        <button type="button" id="scoreChangeButton" class="btn btn-primary" disabled onclick="confirmScoreTarget()">入力する →</button>
+        <div id="scoreConfirmNote" style="margin-bottom:8px">年度と回が合っていたら、下の青いボタンを押してください。</div>
         <button id="scoreConfirmButton" class="btn btn-primary" disabled onclick="confirmScoreTarget()">点数を読み込み中…</button>
       </div>
       <div class="cardHead" style="margin-top:18px">② 点数を入力・修正 <strong id="scoreTarget" style="color:#b45309;font-size:1.1rem"></strong></div>
@@ -626,7 +625,7 @@ tr:hover td{background:var(--primary-lt)}
       </div>
     </div>
     <div class="card">
-      <p id="reportConfirmNote">年度と学期を確認してください。</p><button type="button" id="reportChangeButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">入力する →</button><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
+      <p id="reportConfirmNote">年度と学期を確認してください。</p><button id="reportConfirmButton" class="btn btn-primary" disabled onclick="confirmReportTarget()">読み込み中…</button>
       <div class="cardHead">📒 通知表入力 <span id="reportConfirmedLabel" style="color:#a34b0c;font-weight:800"></span> <span id="rpStatus" class="saveMsg pending"></span></div>
       <div class="subGrp">
         <div class="subGrpHead">5教科（1〜5）</div>
@@ -1296,7 +1295,6 @@ function changeAdminPass() {
 async function initStudent() {
   studentScoresLoaded = false;
   document.getElementById('scoreConfirmButton').disabled = true;
-  document.getElementById('scoreChangeButton').disabled = true;
   document.getElementById('scoreConfirmButton').textContent = '点数を読み込み中…';
   document.getElementById('scoreConfirmNote').textContent = '保存済みの点数を確認しています。読み込み後に入力できます。';
   const scoreLoadPromise = refreshStudentScores(false);
@@ -1416,7 +1414,6 @@ async function refreshStudentScores(render = true) {
   } catch (error) {
     setSaveStatus('inputStatus', '読み込み失敗：' + error.message, 'err');
     document.getElementById('scoreConfirmButton').disabled = true;
-  document.getElementById('scoreChangeButton').disabled = true;
     document.getElementById('scoreConfirmButton').textContent = '読み込み失敗';
     document.getElementById('scoreConfirmNote').textContent = '「保存済みの点数を再読み込み」を押してください。';
   }
@@ -1454,7 +1451,7 @@ function setScoreConfirmLabel(target, action) {
   title.textContent = target.replace('年度・', '年度\n');
   const detail = document.createElement('span');
   detail.className = 'scoreConfirmAction';
-  detail.textContent = action === 'このテストの点数を入力・修正する' ? 'このテストの\n点数を入力・\n修正する' : action;
+  detail.textContent = action;
   button.replaceChildren(title, detail);
 }
 
@@ -1469,7 +1466,6 @@ function confirmScoreTarget() {
   document.querySelectorAll('#sTab_input input, #sTab_input .saveRow button').forEach(el=>{el.disabled=false;});
   document.getElementById('scoreConfirmNote').textContent = '確認できました。下の点数欄に入力してください。入力内容は自動保存されます。';
   document.getElementById('scoreConfirmButton').disabled = true;
-  document.getElementById('scoreChangeButton').disabled = true;
   setScoreConfirmLabel(loadedScoreYear + '年度・第' + loadedScoreTerm + '回', '確認済み：下の点数欄に入力してください');
   setSaveStatus('inputStatus', '入力できます。点数を入れると自動保存されます。', 'ok');
   const scoreInputs = ['jpn','soc','math','sci','eng'].map(k=>document.getElementById('f_' + k));
@@ -1502,10 +1498,9 @@ function loadScore() {
   document.querySelectorAll('#sTab_input input, #sTab_input .saveRow button').forEach(el => { el.disabled = true; });
   const confirmButton = document.getElementById('scoreConfirmButton');
   confirmButton.disabled = !tm;
-  document.getElementById("scoreChangeButton").disabled = !tm;
   if (tm) setScoreConfirmLabel(target, 'このテストの点数を入力・修正する');
   else confirmButton.textContent = 'テストの回を選択してください';
-  document.getElementById('scoreConfirmNote').textContent = tm ? '年度と回が合っていたら、「入力する」ボタンを押してください。' : '年度とテストの回を選択してください。';
+  document.getElementById('scoreConfirmNote').textContent = tm ? '年度と回が合っていたら、下の青いボタンを押してください。' : '年度とテストの回を選択してください。';
   const sc = myScores.find(s => String(s.year) === yr && String(s.term) === tm);
   const flds = ['jpn','soc','math','sci','eng','total5','rank5','mus','art','pe','tech','total9','rank9',
                 'avg_jpn','avg_soc','avg_math','avg_sci','avg_eng','avg_total5'];
@@ -2289,7 +2284,6 @@ function confirmReportTarget() {
   document.getElementById('reportConfirmedLabel').textContent=loadedReportYear+'年度・'+document.getElementById('rpSemester').selectedOptions[0].textContent;
   document.querySelectorAll('#sTab_report input, #sTab_report .saveRow button').forEach(el=>el.disabled=false);
   document.getElementById('reportConfirmButton').disabled=true;
-  document.getElementById('reportChangeButton').disabled=true;
   document.getElementById('reportConfirmNote').textContent='確認済み。下の評定欄に入力してください。';
   document.getElementById('rp_jpn').focus();
 }
@@ -2318,7 +2312,6 @@ async function loadReport() {
   document.querySelectorAll('#sTab_report input').forEach(el=>el.value='');
   const button=document.getElementById('reportConfirmButton');
   button.disabled=true; button.textContent='通知表を読み込み中…';
-  document.getElementById('reportChangeButton').disabled=true;
   const year = document.getElementById('rpYear').value;
   const semester = document.getElementById('rpSemester').value;
   if (!year || !semester) return;
@@ -2337,11 +2330,10 @@ async function loadReport() {
   title.textContent=year+'年度\n'+document.getElementById('rpSemester').selectedOptions[0].textContent;
   const detail=document.createElement('span');
   detail.className='reportConfirmAction';
-  detail.textContent='この学期の\n通知表を入力・\n修正する';
+  detail.textContent='この学期の通知表を入力・修正する';
   button.replaceChildren(title,detail);
   button.disabled=false;
-  document.getElementById('reportChangeButton').disabled=false;
-  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、「入力する」ボタンを押してください。';
+  document.getElementById('reportConfirmNote').textContent='年度と学期が合っていたら、下の青いボタンを押してください。';
   const d = r.data || {};
   ['jpn','soc','math','sci','eng','mus','art','pe','tech'].forEach(k => {
     const el = document.getElementById('rp_' + k);
