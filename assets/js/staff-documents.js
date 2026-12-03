@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const endpoint='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1';
-const categories=['季節講習','模試','進路資料','教室案内','申込書・届出','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
+const categories=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=null,mutation=null,session='';
 const year=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));const academic=year.getFullYear()-(year.getMonth()<3?1:0);
