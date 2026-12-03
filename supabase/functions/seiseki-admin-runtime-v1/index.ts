@@ -95,8 +95,9 @@ function requireActionPermission(session: JsonObject, token: unknown, action: st
   if (action === 'syncStudentDirectory' && !ADMIN_PERMISSION_LEVELS.has(level)) {
     throw new ResponseError(403, 'ADMIN_FORBIDDEN', '生徒マスタの同期には権限2以上が必要です。');
   }
-  const masterEdit=['verifyStudentDirectoryMasterEdit','saveStudentDirectory','saveEntrySheetInfo'].includes(action);
-  const featurePolicyApplied=centralVerdict?.allowed===true&&centralVerdict?.evaluatedPermissionKey==='student-directory.master-edit';
+  const masterEdit=['verifyStudentDirectoryMasterEdit','saveStudentDirectory'].includes(action);
+  if(action==='saveEntrySheetInfo' && !ADMIN_PERMISSION_LEVELS.has(level)) throw new ResponseError(403,'ENTRY_EDITOR_REQUIRED','入塾時情報の保存には権限2以上が必要です。');
+  const featurePolicyApplied=masterEdit&&centralVerdict?.allowed===true&&centralVerdict?.evaluatedPermissionKey==='student-directory.master-edit';
   if (masterEdit && level !== '4' && !featurePolicyApplied) {
     throw new ResponseError(403, 'DIRECTORY_EDITOR_REQUIRED', '生徒マスタの保存には権限4でログインしてください。');
   }

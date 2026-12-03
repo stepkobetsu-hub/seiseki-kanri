@@ -1145,11 +1145,11 @@ const MEETING_API='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/seiseki
 let directorySyncBusy=false,directorySyncedAt=0;
 async function mirrorApi(action,extra={},signal){
   let requestToken=token();
-  if(['saveStudentDirectory','saveEntrySheetInfo'].includes(action)){const studentId=String(extra.studentId||'');requestToken=await ensureEditorSession('master-edit');if(!requestToken)throw Error('保存をキャンセルしました。');if(!token()||String(selectedId)!==studentId)throw Error('生徒が切り替わったため保存を中止しました。');}
+  if(['saveStudentDirectory','saveEntrySheetInfo'].includes(action)){const studentId=String(extra.studentId||'');if(action==='saveStudentDirectory')requestToken=await ensureEditorSession('master-edit');if(!requestToken)throw Error('ログインが必要です。');if(!token()||String(selectedId)!==studentId)throw Error('生徒が切り替わったため保存を中止しました。');}
 
   const response=await StepStaffAuth.fetchRuntime({action,permissionAppId:'student-directory',...extra,token:requestToken},signal);
   const data=await response.json().catch(()=>({}));
-  if(!response.ok){if(['saveStudentDirectory','saveEntrySheetInfo'].includes(action)&&(response.status===401||response.status===403)){await logoutEditor();}throw Error(data.error||'生徒情報の通信に失敗しました。');}
+  if(!response.ok){if(action==='saveStudentDirectory'&&(response.status===401||response.status===403)){await logoutEditor();}throw Error(data.error||'生徒情報の通信に失敗しました。');}
   return data;
 }
 let directoryAutoSyncSetupAttempted=false;

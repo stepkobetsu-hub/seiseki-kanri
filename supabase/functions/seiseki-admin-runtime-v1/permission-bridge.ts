@@ -1,14 +1,14 @@
 // Server-only authorization bridge. Session identity must be verified before calling.
 export function permissionTarget(action:string,requested:unknown){
  const meeting=new Set(['saveMeetingAttachment','getMeetingAttachment','getMeetingBootstrap','getMeetingMemos','saveMeetingMemo','deleteMeetingMemo','getStaffMembers','addStaffMember','deleteStaffMember']);
- const directory=new Set(['getStudentDirectoryDetail','verifyStudentDirectoryMasterEdit','saveStudentDirectory','syncStudentDirectory','enableStudentDirectoryAutoSync']);
+ const directory=new Set(['getStudentDirectoryDetail','verifyStudentDirectoryMasterEdit','saveStudentDirectory','saveEntrySheetInfo','syncStudentDirectory','enableStudentDirectoryAutoSync']);
  const session=new Set(['verifyStaffSession','persistAdminSession']);
- const shared=new Set(['getEntrySheetData','saveEntrySheetInfo','getStudents','getStudentList']);
+ const shared=new Set(['getEntrySheetData','getStudents','getStudentList']);
  let appId=meeting.has(action)?'public-13':directory.has(action)?'student-directory':'public-12';
  if(action==='verifyStaffSession'&&requested==='public-11')appId='public-11';
  if((shared.has(action)||action==='verifyStaffSession')&&['public-12','public-13','student-directory'].includes(String(requested)))appId=String(requested);
  const settings=new Set(['addSchool','updateSchool','deleteSchool','addStaffMember','deleteStaffMember','reconcileLegacy','syncStudentDirectory','enableStudentDirectoryAutoSync']);
- const masterEdit=new Set(['verifyStudentDirectoryMasterEdit','saveStudentDirectory','saveEntrySheetInfo']);
+ const masterEdit=new Set(['verifyStudentDirectoryMasterEdit','saveStudentDirectory']);
  const mode=masterEdit.has(action)?'write':action==='verifyStaffSession'&&['public-11','public-12','public-13','student-directory'].includes(String(requested))?'enter':session.has(action)?'session':settings.has(action)?'settings':action.startsWith('delete')?'delete':action.startsWith('save')?'write':action==='enter'?'enter':'view';
  return {appId,mode,...(masterEdit.has(action)?{permissionKey:'student-directory.master-edit'}:{})};
 }
