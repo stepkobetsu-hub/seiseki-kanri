@@ -2,9 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-three-column-cards -->
+<!-- staff-app-version:20261214-pastel-dashboard -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#155aa5">
+<meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="スタッフ用アプリ">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -13,12 +13,27 @@
 <title>スタッフ用アプリ</title>
 <style>
 *{box-sizing:border-box}
+:root{
+  --ink:#3c2a48;
+  --muted:#64536e;
+  --accent:#67408d;
+  --accent-strong:#553176;
+  --line:#e7daed;
+  --white:#fffdff;
+  --lavender:#f1e6fc;
+  --rose:#ffedf4;
+  --mint:#e5f7ee;
+  --shadow:0 12px 30px #6b3d7313;
+}
 body{
   margin:0;
   min-height:100vh;
-  background:#eef3f8;
-  color:#102033;
-  font-family:"Hiragino Kaku Gothic ProN","Meiryo",sans-serif;
+  background:
+    radial-gradient(circle at 6% 7%, #ffebf3 0, transparent 28rem),
+    radial-gradient(circle at 100% 9%, #eaf8f0 0, transparent 26rem),
+    #fff9f3;
+  color:var(--ink);
+  font-family:"Hiragino Maru Gothic ProN","Yu Gothic","Meiryo",sans-serif;
 }
 .page{
   min-height:100vh;
@@ -31,38 +46,122 @@ body{
   width:min(980px,100%);
 }
 .top{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
   display:flex;
   justify-content:space-between;
+  align-items:center;
   gap:16px;
-  align-items:flex-end;
-  margin-bottom:18px;
+  min-height:174px;
+  margin-bottom:15px;
+  padding:24px 27px;
+  border:1px solid #e9d7ee;
+  border-radius:30px;
+  background:
+    radial-gradient(circle at 80% 85%, #fff8c9 0, transparent 11rem),
+    radial-gradient(circle at 71% 13%, #ffdfed 0, transparent 16rem),
+    linear-gradient(115deg,#f4e6ff 5%,#fff3f5 62%,#f4f8e8);
+  box-shadow:var(--shadow);
 }
+.topIdentity,.topActions{position:relative;z-index:1}
 .topActions{
   display:flex;
   align-items:center;
   align-self:flex-start;
   justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:6px;
 }
-h1{
-  margin:0;
-  font-size:1.55rem;
-  letter-spacing:0;
+.brandStamp{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 10px;
+  border:1px solid #e5d2ed;
+  border-radius:999px;
+  background:#fffc;
+  color:#654280;
+  font:800 .76rem/1.3 "Arial Rounded MT Bold",Arial,sans-serif;
+  letter-spacing:.12em;
 }
-.sub{
-  margin:8px 0 0;
-  color:#52667c;
-  font-size:.92rem;
+.brandStamp::before{content:"✦";color:#92528e;letter-spacing:0}
+h1{margin:0;font-size:1.55rem;letter-spacing:0}
+.top h1{
+  margin-top:8px;
+  font-size:clamp(1.6rem,4vw,2.45rem);
+  font-weight:900;
+  line-height:1.22;
 }
+.sub{margin:8px 0 0;color:var(--muted);font-size:.88rem;line-height:1.6}
 .portalBtn{
-  border:1px solid #cbd8e6;
-  background:#f8fbff;
-  color:#42627f;
+  border:1px solid #e4d6eb;
+  background:var(--white);
+  color:var(--accent-strong);
   border-radius:999px;
   padding:6px 10px;
   font-size:.78rem;
   font-weight:800;
   cursor:pointer;
 }
+.portalBtn:hover{background:#f7eafa;border-color:#bfa4d2}
+.portalBtn:focus-visible,.app:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-visible{
+  outline:2px solid var(--accent);outline-offset:3px;
+}
+.topIllustration{
+  position:absolute;
+  right:36px;
+  bottom:10px;
+  width:190px;
+  height:101px;
+  pointer-events:none;
+}
+.topIllustration::before{
+  content:"";
+  position:absolute;
+  inset:9px 34px 0 32px;
+  border:1px solid #a9c8af;
+  border-radius:13px;
+  background:#d7f1df;
+  transform:rotate(12deg);
+}
+.topNotebook{
+  position:absolute;
+  inset:1px 42px 7px 26px;
+  border:1px solid #d9bddf;
+  border-left:8px solid #cfabe1;
+  border-radius:12px;
+  background:#fffafd;
+  transform:rotate(-11deg);
+  box-shadow:0 7px 0 #75538613;
+}
+.topNotebook::before{
+  content:"";
+  position:absolute;
+  top:20px;
+  left:16px;
+  width:58%;
+  height:34px;
+  background:repeating-linear-gradient(180deg,#e7d4ed 0 2px,transparent 2px 11px);
+}
+.topNotebook::after{
+  content:"✓";
+  position:absolute;
+  right:8px;
+  bottom:8px;
+  display:grid;
+  place-items:center;
+  width:27px;
+  height:27px;
+  border-radius:50%;
+  background:#f4d7eb;
+  color:#75426b;
+  font-size:.92rem;
+  font-weight:900;
+}
+.topSparkle{position:absolute;color:#955998;line-height:1}
+.topSparkle:first-child{top:9px;right:2px;font-size:1.65rem}
+.topSparkle:last-child{bottom:18px;left:3px;color:#8c6b2c;font-size:1.05rem}
 .loginPage{
   min-height:100vh;
   display:grid;
@@ -72,16 +171,15 @@ h1{
 .loginCard{
   width:min(430px,100%);
   background:#fff;
-  border:1px solid #d7e1ec;
-  border-radius:16px;
-  box-shadow:0 14px 36px rgba(31,52,78,.1);
-  padding:24px;
+  border:1px solid var(--line);
+  border-radius:29px;
+  box-shadow:0 5px 0 #f0ddf5,0 18px 40px #69427c22;
+  padding:27px;
+  background:linear-gradient(155deg,#f7eafe 0,#fff 115px);
 }
-.loginCard h1{
-  font-size:1.45rem;
-}
+.loginCard h1{margin-top:10px;font-size:1.65rem}
 .loginNote{
-  color:#52667c;
+  color:var(--muted);
   line-height:1.7;
   margin:10px 0 18px;
 }
@@ -103,13 +201,17 @@ h1{
 }
 .app{
   min-height:150px;
-  background:#fff;
-  border:1px solid #d7e1ec;
-  border-radius:12px;
+  --tile-surface:#fff4f8;
+  --tile-edge:#f0d7e3;
+  --tile-icon:#f9dfed;
+  --tile-ink:#704363;
+  background-color:var(--tile-surface);
+  border:1px solid var(--tile-edge);
+  border-radius:21px;
   padding:18px;
   text-decoration:none;
-  color:inherit;
-  box-shadow:0 10px 24px rgba(31,52,78,.08);
+  color:var(--ink);
+  box-shadow:0 3px 0 color-mix(in srgb,var(--tile-edge) 56%,transparent),var(--shadow);
   display:flex;
   flex-direction:column;
   justify-content:space-between;
@@ -123,24 +225,26 @@ button.app{
 }
 .app:hover{
   transform:translateY(-2px);
-  border-color:#8fb4dc;
-  box-shadow:0 16px 30px rgba(31,52,78,.13);
+  border-color:var(--tile-ink);
+  box-shadow:0 5px 0 color-mix(in srgb,var(--tile-edge) 56%,transparent),0 14px 28px #703d7829;
 }
 .appTitle{
   display:flex;
   align-items:center;
   gap:10px;
-  font-size:1.15rem;
-  font-weight:800;
+  font-size:1.02rem;
+  line-height:1.38;
+  font-weight:900;
 }
 .ico{
   width:38px;
   height:38px;
-  border-radius:10px;
+  border-radius:15px;
   display:grid;
   place-items:center;
-  background:#eaf3ff;
-  color:#1d5fa8;
+  background:var(--tile-icon,#f0e4fb);
+  color:var(--tile-ink,var(--accent-strong));
+  box-shadow:inset 0 1px 0 #fffd;
   font-size:1.25rem;
 }
 .ico img{
@@ -160,16 +264,12 @@ button.app{
   font-weight:800;
   font-size:.9rem;
 }
-.primary{
-  background:#155aa5;
-  color:#fff;
-  border-color:#155aa5;
+.app.primary{
+  --tile-surface:#ecf9f2;
+  --tile-edge:#cde9da;
+  --tile-icon:#d9f0e4;
+  --tile-ink:#325e50;
 }
-.primary .ico{
-  background:rgba(255,255,255,.16);
-  color:#fff;
-}
-.primary .desc,.primary .go{color:#eef6ff}
 .hidden{display:none!important}
 .toolPage{
   min-height:100vh;
@@ -212,8 +312,8 @@ label{
 }
 input,textarea{
   width:100%;
-  border:1px solid #c9d6e5;
-  border-radius:10px;
+  border:1px solid #decee7;
+  border-radius:13px;
   padding:12px;
   font:inherit;
 }
@@ -229,6 +329,7 @@ input,textarea{
 .rememberLogin input{
   width:auto;
   margin:0;
+  accent-color:var(--accent);
 }
 textarea{
   min-height:120px;
@@ -255,9 +356,9 @@ textarea{
 }
 .btn{
   border:0;
-  border-radius:10px;
+  border-radius:14px;
   padding:11px 14px;
-  background:#155aa5;
+  background:var(--accent);
   color:#fff;
   font-weight:900;
   cursor:pointer;
@@ -283,8 +384,9 @@ textarea{
 }
 @media(max-width:720px){
   .page{align-items:flex-start;padding-top:22px}
-  .top{display:block}
-  .topActions{justify-content:flex-end;margin-top:0;margin-bottom:12px}
+  .top{display:grid;min-height:auto;padding:17px;border-radius:23px}
+  .topActions{justify-content:flex-start}
+  .topIllustration{right:20px;bottom:3px;transform:scale(.74);transform-origin:right bottom}
   .grid{grid-template-columns:1fr}
   .app{min-height:132px}
   .card{padding:16px}
@@ -294,12 +396,13 @@ textarea{
 .appSlot[hidden]{display:none!important}
 .grid{align-items:start}
 .appSlot .app{
-  min-height:82px;
-  padding:10px 12px;
+  min-height:94px;
+  padding:12px;
   justify-content:center;
 }
 .appSlot .appTitle{padding-right:108px;overflow-wrap:anywhere}
-.appSlot .ico{width:48px;height:48px;flex:0 0 48px;font-size:1.6rem}
+.appSlot .appTitle > :last-child{min-width:0;text-wrap:pretty}
+.appSlot .ico{width:48px;height:48px;flex:0 0 48px;font-size:1.6rem;border:1px solid #fffb}
 .appSlot .ico img{width:34px;height:34px}
 .appSlot .desc{margin-top:8px}
 .appSlot .go{display:none}
@@ -307,8 +410,8 @@ textarea{
   position:absolute;top:11px;right:9px;z-index:1;
   display:flex;align-items:center;gap:3px;
 }
-.cardQuickActions .portalBtn{min-height:36px;border-radius:8px;padding:4px 6px}
-.cardQuickActions [aria-expanded="true"]{color:#155aa5;background:#dbeafe}
+.cardQuickActions .portalBtn{min-height:36px;border-radius:11px;padding:4px 6px}
+.cardQuickActions [aria-expanded="true"]{color:var(--accent-strong);background:var(--lavender)}
 .cardFooterActions{
   position:absolute;right:9px;bottom:6px;z-index:1;display:flex;gap:4px;
 }
@@ -322,35 +425,51 @@ textarea{
 #homePage .app[data-custom-color] .desc{color:#36516b}
 .cardAppearanceFields{display:grid;gap:10px;padding:0 14px 14px}
 .cardAppearanceFields label{display:grid;gap:4px;font-size:.87rem;font-weight:700}
-.cardAppearanceFields select{max-width:100%;min-height:36px;border:1px solid #cbd8e6;border-radius:8px;padding:4px 8px;font:inherit;background:#fff;color:#17324d}
+.cardAppearanceFields select,.cardAppearanceFields input{
+  max-width:100%;min-height:38px;border:1px solid #e2d2e9;border-radius:11px;
+  padding:6px 9px;font:inherit;background:#fff;color:var(--ink);
+}
+.cardAppearanceFields .portalBtn{min-height:34px}
 .cardAppearanceFields .portalBtn{justify-self:end}
 .cardDragHandle{
   flex:none;width:30px;height:36px;padding:0;
-  border:1px solid #cbd8e6;border-radius:8px;
-  background:#f0f5fa;color:#42627f;
+  border:1px solid #e2d2e9;border-radius:11px;
+  background:#f7eefb;color:var(--accent-strong);
   font:24px/1 sans-serif;cursor:grab;touch-action:none;
 }
-.cardDragHandle:hover{background:#e0ecf8}
+.cardDragHandle:hover{background:var(--lavender)}
 .cardDragHandle:focus-visible{outline:3px solid #e3a008;outline-offset:2px}
 .appSlot.isDragging{opacity:.45}
 .appSlot.isDropTarget{
-  outline:3px solid #155aa5;
+  outline:3px solid var(--accent);
   outline-offset:2px;
-  border-radius:12px;
+  border-radius:21px;
 }
 .cardSortDragging,.cardSortDragging *{cursor:grabbing!important;user-select:none!important}
 .cardSortControls{
-  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px;
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:14px;
+  padding:10px 12px;border:1px solid #eaddeb;border-radius:19px;background:#fffc;
 }
-.cardSortHint{margin:0;color:#52667c;font-size:.85rem;line-height:1.6}
-.cardSortOpen{border-color:#155aa5;color:#155aa5;background:#fff;font-size:.86rem}
+.cardSortHint{margin:0;color:var(--muted);font-size:.8rem;line-height:1.6}
+.cardSortControls .cardSortHint{flex-basis:100%}
+.cardSortOpen{
+  display:inline-flex;align-items:center;gap:5px;
+  min-height:34px;border-color:#e5d5f1;color:var(--accent-strong);background:var(--lavender);font-size:.83rem;
+}
+.cardSortOpen span{font-size:1.05rem;line-height:1}
+#openStashList{background:var(--rose);border-color:#efd7e5}
+#openHomeQr{background:var(--mint);border-color:#cce7db}
 .cardSortDialog{
   width:min(600px,calc(100% - 24px));max-height:min(85vh,720px);
-  padding:0;border:1px solid #cbd8e6;border-radius:14px;color:#102033;background:#fff;
+  padding:0;border:1px solid var(--line);border-radius:23px;
+  color:var(--ink);background:var(--white);box-shadow:0 22px 65px #31184148;
 }
-.cardSortDialog::backdrop{background:rgba(16,32,51,.55)}
+.cardSortDialog::backdrop{background:#3621407a}
 .cardSortDialog > form{margin:0;display:flex;flex-direction:column;max-height:inherit}
-.cardSortDialogHeader{padding:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.cardSortDialogHeader{
+  margin-bottom:8px;padding:14px;display:flex;flex-wrap:wrap;align-items:center;
+  justify-content:space-between;gap:6px 12px;background:linear-gradient(115deg,var(--lavender),var(--rose));
+}
 .cardSortDialogHeader h2{font-size:1.06rem;margin:0}
 .cardSortDialogHeader p{flex-basis:100%}
 .cardSortList{margin:0;padding:0 14px 14px;overflow:auto;list-style:none}
@@ -358,13 +477,16 @@ textarea{
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
   gap:6px 8px;padding:6px 0;border-top:1px solid #d7e1ec;font-weight:700;
 }
-.cardSortList li.isDropTarget{box-shadow:inset 0 0 0 2px #155aa5;border-radius:8px}
+.cardSortList li.isDropTarget{box-shadow:inset 0 0 0 2px var(--accent);border-radius:8px}
 .cardSortList li.isDragging{opacity:.45}
 .cardQrDialog{width:min(350px,calc(100% - 24px))}
 .cardQrBody{display:grid;justify-items:center;gap:10px;padding:0 16px 16px;text-align:center}
 .cardQrBody canvas{max-width:100%;height:auto;image-rendering:pixelated}
 .cardSortListActions{display:flex;gap:4px}
-.cardStash{margin-top:18px;padding-top:10px;border-top:1px solid #d7e1ec;color:#42627f}
+.cardStash{
+  margin-top:19px;padding:12px;border:1px dashed #d8bddf;border-radius:20px;
+  background:#fff9ff;color:var(--muted);
+}
 .cardStashHeader{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .cardStash h2{margin:0;font-size:.84rem}
 .cardStashDetailsList{margin:0;padding:0 14px 14px;overflow:auto;list-style:none}
@@ -373,7 +495,7 @@ textarea{
   padding:7px 0;border-top:1px solid #d7e1ec;
 }
 .cardStashDetailsList li .portalBtn{flex:none;min-height:34px}
-.cardStashDetailsList a{color:#155aa5;font-weight:700;overflow-wrap:anywhere}
+.cardStashDetailsList a,.cardQrBody a{color:var(--accent-strong);font-weight:700;overflow-wrap:anywhere}
 .cardStashDetailsList .portalBtn:focus-visible,.cardStashDetailsList a:focus-visible{
   outline:3px solid #e3a008;outline-offset:1px;
 }
@@ -383,7 +505,7 @@ textarea{
 .cardStashLink{
   display:grid;grid-template-rows:22px auto;justify-items:center;align-content:start;
   gap:2px;min-width:0;min-height:55px;padding:3px 4px;
-  border:1px solid #b8cadd;border-radius:8px;text-decoration:none;
+  border:1px solid #ddcce7;border-radius:13px;text-decoration:none;
 }
 .cardStashLink .ico{width:auto;height:22px;background:none;color:inherit;font-size:1.25rem}
 .cardStashLink .ico img{width:22px;height:22px}
@@ -399,34 +521,33 @@ textarea{
   .cardSortList li{grid-template-columns:auto minmax(0,1fr)}
   .cardSortListActions{grid-column:2;flex-wrap:wrap}
 }
-.cardSortListActions button{border-radius:8px;min-height:36px;padding:4px 8px;color:#155aa5}
+.cardSortListActions button{border-radius:11px;min-height:36px;padding:4px 8px;color:var(--accent-strong)}
 .cardSortListActions button:disabled{opacity:.42;cursor:default}
 .cardSortListActions button:focus-visible,.cardSortDialogHeader button:focus-visible,.cardSortOpen:focus-visible{
   outline:3px solid #e3a008;outline-offset:1px;
 }
 .cardSortStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* Main staff tools: bright backgrounds with readable dark text. */
-.app.featured{
-  background:var(--feature-bg);
-  border:2px solid var(--feature-border);
-  color:#17324d;
+.featured-documents{--tile-surface:#fff7df;--tile-edge:#efdca4;--tile-icon:#faeac0;--tile-ink:#745521}
+.featured-meeting{--tile-surface:#fff0e7;--tile-edge:#f0cfbe;--tile-icon:#faddcd;--tile-ink:#804a3e}
+.featured-reports{--tile-surface:#eaf8ee;--tile-edge:#c2e3cd;--tile-icon:#d5eedc;--tile-ink:#3d6350}
+.featured-messages{--tile-surface:#eaf6ff;--tile-edge:#c5dfef;--tile-icon:#d5ebf8;--tile-ink:#3a5c76}
+.featured-grades{--tile-surface:#f4edff;--tile-edge:#decdf0;--tile-icon:#eadcf9;--tile-ink:#63457c}
+.featured-scanner{--tile-surface:#fff0f6;--tile-edge:#efcade;--tile-icon:#f9ddec;--tile-ink:#794467}
+@media(max-width:480px){
+  .topIllustration{display:none}
+  .top h1{font-size:1.62rem}
 }
-.app.featured:hover{border-color:var(--feature-accent);box-shadow:0 14px 28px rgba(31,52,78,.14)}
-.app.featured .ico{background:rgba(255,255,255,.8);color:var(--feature-accent);flex-shrink:0}
-.app.featured .desc{color:#36516b}
-.app.featured .go{color:var(--feature-accent)}
-.featured-documents{--feature-bg:#fff3bf;--feature-border:#f4c95d;--feature-accent:#775200}
-.featured-meeting{--feature-bg:#ffe3d2;--feature-border:#f4ad84;--feature-accent:#8c3f15}
-.featured-reports{--feature-bg:#dcfce7;--feature-border:#7ad8a5;--feature-accent:#15633b}
-.featured-messages{--feature-bg:#dff3ff;--feature-border:#85c9f1;--feature-accent:#145a88}
-.featured-grades{--feature-bg:#eee5ff;--feature-border:#bba0f4;--feature-accent:#5c3c92}
-.featured-scanner{--feature-bg:#ffe3ed;--feature-border:#f0a4c0;--feature-accent:#963959}
+@media(prefers-reduced-motion:reduce){
+  .app{transition:none}
+  .app:hover{transform:none}
+}
 </style>
 </head>
 <body>
 <section id="loginPage" class="loginPage">
   <div class="loginCard">
+    <span class="brandStamp">STEP</span>
     <h1>スタッフ用アプリ</h1>
     <p class="loginNote">講師番号とパスワードでログインしてください。許可されているスタッフだけ入れます。</p>
     <form id="staffLoginForm" class="loginForm">
@@ -447,7 +568,8 @@ textarea{
 <main id="homePage" class="page hidden">
   <section class="shell">
     <div class="top">
-      <div>
+      <div class="topIdentity">
+        <span class="brandStamp">STEP</span>
         <h1>スタッフ用アプリ</h1>
         <p class="sub"><span id="staffNameLabel"></span>よく使う入力・読取ページをここから開きます。</p>
       </div>
@@ -455,13 +577,18 @@ textarea{
         <button class="portalBtn" type="button" onclick="staffLogout()">ログアウト</button>
         <button class="portalBtn" type="button" onclick="backToTeacherPortal()">講師ポータルへ</button>
       </div>
+      <div class="topIllustration" aria-hidden="true">
+        <span class="topSparkle">✦</span>
+        <span class="topNotebook"></span>
+        <span class="topSparkle">✧</span>
+      </div>
     </div>
 
     <div class="cardSortControls">
-      <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog">カードの並べ替え</button>
-      <button type="button" class="portalBtn cardSortOpen" id="openStashList" aria-haspopup="dialog">しまわれたカード一覧</button>
-      <button type="button" class="portalBtn cardSortOpen" id="openHomeQr" aria-haspopup="dialog">このページのQR</button>
-      <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
+      <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog"><span aria-hidden="true">⇅</span>カードの並べ替え</button>
+      <button type="button" class="portalBtn cardSortOpen" id="openStashList" aria-haspopup="dialog"><span aria-hidden="true">▣</span>しまわれたカード一覧</button>
+      <button type="button" class="portalBtn cardSortOpen" id="openHomeQr" aria-haspopup="dialog"><span aria-hidden="true">▦</span>このページのQR</button>
+      <p id="cardSortHint" class="cardSortHint">カードはドラッグで移動できます。スマホでは右上の「⠿」を使います。</p>
     </div>
     <dialog id="cardSortDialog" class="cardSortDialog" aria-labelledby="cardSortTitle">
       <form method="dialog">
@@ -488,11 +615,13 @@ textarea{
     <dialog id="cardAppearanceDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardAppearanceTitle">
       <form id="cardAppearanceForm" method="dialog">
         <div class="cardSortDialogHeader">
-          <h2 id="cardAppearanceTitle">カードの色・アイコン</h2>
-          <button class="portalBtn" value="cancel">閉じる</button>
+          <h2 id="cardAppearanceTitle">カードの外観</h2>
+          <button class="portalBtn" type="button" id="closeCardAppearance">閉じる</button>
         </div>
         <div class="cardAppearanceFields">
-          <label>カードの色<select id="cardColorSelect" autofocus></select></label>
+          <label>表示名<input id="cardNameInput" type="text" maxlength="48" autofocus></label>
+          <p class="cardSortHint">空欄で保存すると、元の名前に戻ります。</p>
+          <label>カードの色<select id="cardColorSelect"></select></label>
           <label>アイコン<select id="cardIconSelect"></select></label>
           <button class="portalBtn" value="save">保存</button>
         </div>
@@ -1151,7 +1280,8 @@ async function saveAdminQrData(){
   const openSort = document.getElementById('openCardSort');
   const stashed = new Set();
   const appearance = new Map();
-  const originalIcons = new WeakMap();
+  const originalAppearance = new WeakMap();
+  const cardNameField = document.getElementById('cardNameInput');
   const appearanceDialog = document.getElementById('cardAppearanceDialog');
   const appearanceTitle = document.getElementById('cardAppearanceTitle');
   const colorField = document.getElementById('cardColorSelect');
@@ -1233,7 +1363,16 @@ async function saveAdminQrData(){
   function applyAppearance(slot) {
     const card = slot.querySelector('.app');
     const icon = card.querySelector('.ico');
-    const { color, icon: symbol } = appearance.get(slot.dataset.cardKey) || {};
+    const { color, icon: symbol, name } = appearance.get(slot.dataset.cardKey) || {};
+    const original = originalAppearance.get(slot);
+    const title = typeof name === 'string' && name.trim() ? name.trim().slice(0, 48) : original.title;
+    if (slot.dataset.cardTitle !== title) {
+      slot.dataset.cardTitle = title;
+      card.querySelector('.appTitle').lastElementChild.textContent = title;
+      slot.querySelectorAll('[data-card-action]').forEach(button => {
+        button.setAttribute('aria-label', title + button.dataset.cardAction);
+      });
+    }
     const palette = colors.get(color);
     card.toggleAttribute('data-custom-color', Boolean(palette?.[1]));
     if (palette?.[1]) {
@@ -1246,7 +1385,7 @@ async function saveAdminQrData(){
     if ((icon.dataset.selectedIcon || '') === (symbol || '')) return;
     icon.dataset.selectedIcon = symbol || '';
     if (symbol) icon.textContent = symbol;
-    else icon.replaceChildren(...originalIcons.get(slot).cloneNode(true).childNodes);
+    else icon.replaceChildren(...original.icon.cloneNode(true).childNodes);
   }
 
   document.getElementById('cardAppearanceForm').addEventListener('submit', event => {
@@ -1254,17 +1393,19 @@ async function saveAdminQrData(){
     const key = editingSlot.dataset.cardKey;
     const color = colorField.value;
     const icon = iconField.value;
-    if (color || icon) appearance.set(key, { color, icon });
+    const name = cardNameField.value.trim();
+    if (color || icon || name) appearance.set(key, { color, icon, name });
     else appearance.delete(key);
     applyAppearance(editingSlot);
     renderStash();
     try {
       localStorage.setItem(appearanceKey, JSON.stringify([...appearance]));
-      status.textContent = 'カードの色・アイコンを保存しました。';
+      status.textContent = 'カードの外観を保存しました。';
     } catch (error) {
-      status.textContent = 'カードの色・アイコンを保存できませんでした。';
+      status.textContent = 'カードの外観を保存できませんでした。';
     }
   });
+  document.getElementById('closeCardAppearance').addEventListener('click', () => appearanceDialog.close());
   appearanceDialog.addEventListener('close', () => { editingSlot = null; });
 
   function createDragHandle(title, hint = 'cardSortHint') {
@@ -1272,7 +1413,8 @@ async function saveAdminQrData(){
     handle.type = 'button';
     handle.className = 'cardDragHandle';
     handle.textContent = '⠿';
-    handle.setAttribute('aria-label', title + 'を並べ替える');
+    handle.dataset.cardAction = 'を並べ替える';
+    handle.setAttribute('aria-label', title + handle.dataset.cardAction);
     handle.title = 'ドラッグして移動／矢印キーで並べ替え';
     handle.setAttribute('aria-describedby', hint);
     return handle;
@@ -1286,7 +1428,7 @@ async function saveAdminQrData(){
     slot.append(card);
     const title = card.querySelector('.appTitle').lastElementChild.textContent.trim();
     slot.dataset.cardTitle = title;
-    originalIcons.set(slot, card.querySelector('.ico').cloneNode(true));
+    originalAppearance.set(slot, { title, icon: card.querySelector('.ico').cloneNode(true) });
     const actions = document.createElement('div');
     actions.className = 'cardQuickActions';
     const description = card.querySelector('.desc');
@@ -1295,7 +1437,8 @@ async function saveAdminQrData(){
       toggle.type = 'button';
       toggle.className = 'portalBtn';
       toggle.textContent = '説明';
-      toggle.setAttribute('aria-label', title + 'の説明');
+      toggle.dataset.cardAction = 'の説明';
+      toggle.setAttribute('aria-label', title + toggle.dataset.cardAction);
       description.id = 'homeCardDescription-' + index;
       description.hidden = true;
       toggle.setAttribute('aria-controls', description.id);
@@ -1312,9 +1455,10 @@ async function saveAdminQrData(){
     qrButton.type = 'button';
     qrButton.className = 'portalBtn';
     qrButton.textContent = 'QR';
-    qrButton.setAttribute('aria-label', title + 'のQRコード');
+    qrButton.dataset.cardAction = 'のQRコード';
+    qrButton.setAttribute('aria-label', title + qrButton.dataset.cardAction);
     qrButton.setAttribute('aria-haspopup', 'dialog');
-    qrButton.addEventListener('click', () => openQr(title, card.href));
+    qrButton.addEventListener('click', () => openQr(slot.dataset.cardTitle, card.href));
     actions.append(qrButton, createDragHandle(title));
     const footer = document.createElement('div');
     footer.className = 'cardFooterActions';
@@ -1322,13 +1466,16 @@ async function saveAdminQrData(){
     appearanceButton.type = 'button';
     appearanceButton.className = 'portalBtn';
     appearanceButton.textContent = '外観';
-    appearanceButton.title = '色・アイコンを変更';
-    appearanceButton.setAttribute('aria-label', title + 'の色・アイコンを変更');
+    appearanceButton.title = '表示名・色・アイコンを変更';
+    appearanceButton.dataset.cardAction = 'の外観を変更';
+    appearanceButton.setAttribute('aria-label', title + appearanceButton.dataset.cardAction);
     appearanceButton.setAttribute('aria-haspopup', 'dialog');
     appearanceButton.addEventListener('click', () => {
       editingSlot = slot;
       const settings = appearance.get(slot.dataset.cardKey);
-      appearanceTitle.textContent = title + 'の色・アイコン';
+      appearanceTitle.textContent = slot.dataset.cardTitle + 'の外観';
+      cardNameField.value = settings?.name || '';
+      cardNameField.placeholder = title;
       colorField.value = settings?.color || '';
       iconField.value = settings?.icon || '';
       appearanceDialog.showModal();
@@ -1372,7 +1519,8 @@ async function saveAdminQrData(){
     button.type = 'button';
     button.className = 'portalBtn';
     button.textContent = hide ? 'しまう' : '戻す';
-    button.setAttribute('aria-label', slot.dataset.cardTitle + 'を' + button.textContent);
+    button.dataset.cardAction = 'を' + button.textContent;
+    button.setAttribute('aria-label', slot.dataset.cardTitle + button.dataset.cardAction);
     button.addEventListener('click', () => {
       const index = hide ? visibleSlots().indexOf(slot) : -1;
       const dialogRow = button.closest('#cardStashDetailsList li');
