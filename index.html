@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-card-stash -->
+<!-- staff-app-version:20261214-card-appearance -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -291,7 +291,7 @@ textarea{
 .appSlot[hidden]{display:none!important}
 .grid{align-items:start}
 .appSlot .app{
-  min-height:72px;
+  min-height:82px;
   padding:10px 12px;
   justify-content:center;
 }
@@ -306,6 +306,21 @@ textarea{
 }
 .cardQuickActions .portalBtn{min-height:36px;border-radius:8px;padding:4px 6px}
 .cardQuickActions [aria-expanded="true"]{color:#155aa5;background:#dbeafe}
+.cardFooterActions{
+  position:absolute;right:9px;bottom:6px;z-index:1;display:flex;gap:4px;
+}
+.cardFooterActions .portalBtn{min-height:24px;padding:3px 6px;font-size:.7rem;line-height:1}
+.appSlot.hasDescription .app{padding-bottom:35px}
+#homePage .app[data-custom-color]{
+  background:var(--card-custom-bg);border-color:var(--card-custom-border);color:#17324d;
+}
+#homePage .app[data-custom-color]:hover{border-color:#52667c}
+#homePage .app[data-custom-color] .ico{background:rgba(255,255,255,.65);color:inherit}
+#homePage .app[data-custom-color] .desc{color:#36516b}
+.cardAppearanceFields{display:grid;gap:10px;padding:0 14px 14px}
+.cardAppearanceFields label{display:grid;gap:4px;font-size:.87rem;font-weight:700}
+.cardAppearanceFields select{max-width:100%;min-height:36px;border:1px solid #cbd8e6;border-radius:8px;padding:4px 8px;font:inherit;background:#fff;color:#17324d}
+.cardAppearanceFields .portalBtn{justify-self:end}
 .cardDragHandle{
   flex:none;width:30px;height:36px;padding:0;
   border:1px solid #cbd8e6;border-radius:8px;
@@ -346,11 +361,20 @@ textarea{
 .cardQrBody{display:grid;justify-items:center;gap:10px;padding:0 16px 16px;text-align:center}
 .cardQrBody canvas{max-width:100%;height:auto;image-rendering:pixelated}
 .cardSortListActions{display:flex;gap:4px}
-.cardStash{margin:0 0 12px;color:#42627f;font-size:.9rem}
-.cardStash summary{width:fit-content;cursor:pointer;font-weight:800;padding:5px 0}
-.cardStashList{margin:0;padding:5px 0;list-style:none}
-.cardStashList li{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:3px 0}
-.cardStashList a{color:#155aa5;overflow-wrap:anywhere}
+.cardStash{margin-top:18px;padding-top:10px;border-top:1px solid #d7e1ec;color:#42627f}
+.cardStash h2{margin:0 0 7px;font-size:.84rem}
+.cardStashList{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.cardStashList li{display:grid;justify-items:center;gap:2px;width:44px}
+.cardStashLink{
+  display:grid;place-items:center;width:36px;height:34px;
+  border:1px solid #b8cadd;border-radius:8px;text-decoration:none;
+}
+.cardStashLink .ico{width:auto;height:auto;background:none;color:inherit;font-size:1.15rem}
+.cardStashLink .ico img{width:22px;height:22px}
+.cardStashList .portalBtn{width:100%;min-height:22px;padding:1px 2px;font-size:.68rem}
+.cardStashLink:focus-visible,.cardStashList .portalBtn:focus-visible{
+  outline:3px solid #e3a008;outline-offset:1px;
+}
 @media(max-width:420px){
   .cardSortList li{grid-template-columns:auto minmax(0,1fr)}
   .cardSortListActions{grid-column:2;flex-wrap:wrap}
@@ -429,10 +453,19 @@ textarea{
         <div id="cardSortListStatus" class="cardSortStatus" role="status"></div>
       </form>
     </dialog>
-    <details id="cardStash" class="cardStash" hidden>
-      <summary id="cardStashSummary">しまったカード</summary>
-      <ul id="cardStashList" class="cardStashList"></ul>
-    </details>
+    <dialog id="cardAppearanceDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardAppearanceTitle">
+      <form id="cardAppearanceForm" method="dialog">
+        <div class="cardSortDialogHeader">
+          <h2 id="cardAppearanceTitle">カードの色・アイコン</h2>
+          <button class="portalBtn" value="cancel">閉じる</button>
+        </div>
+        <div class="cardAppearanceFields">
+          <label>カードの色<select id="cardColorSelect" autofocus></select></label>
+          <label>アイコン<select id="cardIconSelect"></select></label>
+          <button class="portalBtn" value="save">保存</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="cardQrDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardQrTitle">
       <form method="dialog">
         <div class="cardSortDialogHeader">
@@ -694,6 +727,10 @@ textarea{
         </div>
       </a>
     </div>
+    <section id="cardStash" class="cardStash" aria-labelledby="cardStashSummary" hidden>
+      <h2 id="cardStashSummary" tabindex="-1">しまわれたカード</h2>
+      <ul id="cardStashList" class="cardStashList"></ul>
+    </section>
   </section>
 </main>
 <section id="adminQrPage" class="toolPage hidden">
@@ -1061,12 +1098,39 @@ async function saveAdminQrData(){
   const stashList = document.getElementById('cardStashList');
   const openSort = document.getElementById('openCardSort');
   const stashed = new Set();
+  const appearance = new Map();
+  const originalIcons = new WeakMap();
+  const appearanceDialog = document.getElementById('cardAppearanceDialog');
+  const appearanceTitle = document.getElementById('cardAppearanceTitle');
+  const colorField = document.getElementById('cardColorSelect');
+  const iconField = document.getElementById('cardIconSelect');
+  const colors = new Map([
+    ['', ['元の色']],
+    ['blue', ['水色', '#dff3ff', '#85c9f1']],
+    ['green', ['緑', '#dcfce7', '#7ad8a5']],
+    ['yellow', ['黄色', '#fff3bf', '#edc052']],
+    ['orange', ['オレンジ', '#ffe3d2', '#f4ad84']],
+    ['pink', ['ピンク', '#ffe3ed', '#f0a4c0']],
+    ['purple', ['紫', '#eee5ff', '#bba0f4']],
+    ['gray', ['グレー', '#e9edf2', '#afbccc']],
+    ['white', ['白', '#fff', '#b8cadd']]
+  ]);
+  const icons = new Map([
+    ['', '元のアイコン'],
+    ['📂', '📂 フォルダー'], ['📋', '📋 リスト'], ['📚', '📚 本'], ['🗓️', '🗓️ カレンダー'],
+    ['🔎', '🔎 検索'], ['👥', '👥 人'], ['📝', '📝 メモ'], ['📊', '📊 グラフ'],
+    ['💴', '💴 お金'], ['🏦', '🏦 銀行'], ['🧾', '🧾 請求書'], ['💳', '💳 カード'],
+    ['📣', '📣 お知らせ'], ['✉️', '✉️ メール'], ['📷', '📷 カメラ'], ['🖨️', '🖨️ プリンター'],
+    ['💻', '💻 パソコン'], ['⭐', '⭐ 星'], ['✅', '✅ チェック'], ['⚙️', '⚙️ 設定']
+  ]);
   const stashPrefix = 'stepStaffAppStashedCards:v1:';
   const prefix = 'stepStaffAppCardOrder:v1:';
   const priorityRevision = 'stepStaffAppPriority:20261130:';
   const slots = [];
   let storageKey = '';
   let stashKey = '';
+  let appearanceKey = '';
+  let editingSlot = null;
   let drag = null;
   let suppressDragClick = false;
   const status = document.createElement('span');
@@ -1111,6 +1175,46 @@ async function saveAdminQrData(){
     qrDialog.showModal();
   }
 
+  for (const [value, [label]] of colors) colorField.add(new Option(label, value));
+  for (const [value, label] of icons) iconField.add(new Option(label, value));
+
+  function applyAppearance(slot) {
+    const card = slot.querySelector('.app');
+    const icon = card.querySelector('.ico');
+    const { color, icon: symbol } = appearance.get(slot.dataset.cardKey) || {};
+    const palette = colors.get(color);
+    card.toggleAttribute('data-custom-color', Boolean(palette?.[1]));
+    if (palette?.[1]) {
+      card.style.setProperty('--card-custom-bg', palette[1]);
+      card.style.setProperty('--card-custom-border', palette[2]);
+    } else {
+      card.style.removeProperty('--card-custom-bg');
+      card.style.removeProperty('--card-custom-border');
+    }
+    if ((icon.dataset.selectedIcon || '') === (symbol || '')) return;
+    icon.dataset.selectedIcon = symbol || '';
+    if (symbol) icon.textContent = symbol;
+    else icon.replaceChildren(...originalIcons.get(slot).cloneNode(true).childNodes);
+  }
+
+  document.getElementById('cardAppearanceForm').addEventListener('submit', event => {
+    if (event.submitter?.value !== 'save' || !editingSlot) return;
+    const key = editingSlot.dataset.cardKey;
+    const color = colorField.value;
+    const icon = iconField.value;
+    if (color || icon) appearance.set(key, { color, icon });
+    else appearance.delete(key);
+    applyAppearance(editingSlot);
+    renderStash();
+    try {
+      localStorage.setItem(appearanceKey, JSON.stringify([...appearance]));
+      status.textContent = 'カードの色・アイコンを保存しました。';
+    } catch (error) {
+      status.textContent = 'カードの色・アイコンを保存できませんでした。';
+    }
+  });
+  appearanceDialog.addEventListener('close', () => { editingSlot = null; });
+
   function createDragHandle(title, hint = 'cardSortHint') {
     const handle = document.createElement('button');
     handle.type = 'button';
@@ -1130,6 +1234,7 @@ async function saveAdminQrData(){
     slot.append(card);
     const title = card.querySelector('.appTitle').lastElementChild.textContent.trim();
     slot.dataset.cardTitle = title;
+    originalIcons.set(slot, card.querySelector('.ico').cloneNode(true));
     const actions = document.createElement('div');
     actions.className = 'cardQuickActions';
     const description = card.querySelector('.desc');
@@ -1146,6 +1251,7 @@ async function saveAdminQrData(){
       toggle.addEventListener('click', () => {
         toggle.setAttribute('aria-expanded', String(description.hidden));
         description.hidden = !description.hidden;
+        slot.classList.toggle('hasDescription', !description.hidden);
       });
       actions.append(toggle);
     }
@@ -1158,7 +1264,24 @@ async function saveAdminQrData(){
     qrButton.setAttribute('aria-haspopup', 'dialog');
     qrButton.addEventListener('click', () => openQr(title, card.href));
     actions.append(qrButton, createDragHandle(title));
-    slot.append(actions);
+    const footer = document.createElement('div');
+    footer.className = 'cardFooterActions';
+    const appearanceButton = document.createElement('button');
+    appearanceButton.type = 'button';
+    appearanceButton.className = 'portalBtn';
+    appearanceButton.textContent = '色・アイコン';
+    appearanceButton.setAttribute('aria-label', title + 'の色・アイコンを変更');
+    appearanceButton.setAttribute('aria-haspopup', 'dialog');
+    appearanceButton.addEventListener('click', () => {
+      editingSlot = slot;
+      const settings = appearance.get(slot.dataset.cardKey);
+      appearanceTitle.textContent = title + 'の色・アイコン';
+      colorField.value = settings?.color || '';
+      iconField.value = settings?.icon || '';
+      appearanceDialog.showModal();
+    });
+    footer.append(appearanceButton, stashButton(slot, true));
+    slot.append(actions, footer);
     syncSlotVisibility(slot);
     new MutationObserver(() => {
       syncSlotVisibility(slot);
@@ -1200,8 +1323,12 @@ async function saveAdminQrData(){
       if (hide) {
         const remaining = visibleSlots();
         const next = remaining[Math.min(index, remaining.length - 1)];
-        renderSortList(next, 'stash');
-        if (!next) dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+        if (dialog.open) {
+          renderSortList(next, 'stash');
+          if (!next) dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+        } else {
+          (next?.querySelector('.app') || stashSummary).focus({ preventScroll: true });
+        }
       } else {
         (stash.hidden ? openSort : stashSummary).focus({ preventScroll: true });
       }
@@ -1219,13 +1346,20 @@ async function saveAdminQrData(){
         link.href = card.href;
         link.target = card.target;
         link.rel = card.rel;
-        link.textContent = slot.dataset.cardTitle;
+        link.className = 'cardStashLink';
+        link.title = slot.dataset.cardTitle;
+        link.setAttribute('aria-label', slot.dataset.cardTitle);
+        const icon = card.querySelector('.ico').cloneNode(true);
+        icon.setAttribute('aria-hidden', 'true');
+        const cardStyle = getComputedStyle(card);
+        link.style.backgroundColor = cardStyle.backgroundColor;
+        link.style.color = cardStyle.color;
+        link.append(icon);
         row.append(link, stashButton(slot, false));
         return row;
       });
     stash.hidden = rows.length === 0;
-    if (stash.hidden) stash.open = false;
-    stashSummary.textContent = 'しまったカード（' + rows.length + '）';
+    stashSummary.textContent = 'しまわれたカード（' + rows.length + '）';
     stashList.replaceChildren(...rows);
   }
 
@@ -1310,6 +1444,21 @@ async function saveAdminQrData(){
   function restore(code) {
     storageKey = prefix + (code || 'default');
     stashKey = stashPrefix + (code || 'default');
+    appearanceKey = 'stepStaffAppCardAppearance:v1:' + (code || 'default');
+    appearance.clear();
+    try {
+      const saved = JSON.parse(localStorage.getItem(appearanceKey) || '[]');
+      if (Array.isArray(saved)) {
+        saved.forEach(entry => {
+          if (!Array.isArray(entry)) return;
+          const [key, settings] = entry;
+          if (typeof key === 'string' && colors.has(settings?.color) && icons.has(settings?.icon)) {
+            appearance.set(key, settings);
+          }
+        });
+      }
+    } catch (error) { /* Keep the original colors and icons. */ }
+    slots.forEach(applyAppearance);
     stashed.clear();
     try {
       const saved = JSON.parse(localStorage.getItem(stashKey) || '[]');
