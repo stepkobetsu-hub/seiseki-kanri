@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-card-sort-list -->
+<!-- staff-app-version:20261214-card-qr-compact -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -289,11 +289,25 @@ textarea{
 
 .appSlot{position:relative;min-width:0}
 .appSlot[hidden]{display:none!important}
-.appSlot .app{height:100%}
-.appSlot .appTitle{padding-right:32px}
+.grid{align-items:start}
+.appSlot .app{
+  min-height:72px;
+  padding:10px 12px;
+  justify-content:center;
+}
+.appSlot .appTitle{padding-right:108px;overflow-wrap:anywhere}
+.appSlot .ico{width:48px;height:48px;flex:0 0 48px;font-size:1.6rem}
+.appSlot .ico img{width:34px;height:34px}
+.appSlot .desc{margin-top:8px}
+.appSlot .go{display:none}
+.cardQuickActions{
+  position:absolute;top:11px;right:9px;z-index:1;
+  display:flex;align-items:center;gap:3px;
+}
+.cardQuickActions .portalBtn{min-height:36px;border-radius:8px;padding:4px 6px}
+.cardQuickActions [aria-expanded="true"]{color:#155aa5;background:#dbeafe}
 .cardDragHandle{
-  position:absolute;top:12px;right:10px;z-index:1;
-  width:32px;height:36px;padding:0;
+  flex:none;width:30px;height:36px;padding:0;
   border:1px solid #cbd8e6;border-radius:8px;
   background:#f0f5fa;color:#42627f;
   font:24px/1 sans-serif;cursor:grab;touch-action:none;
@@ -323,9 +337,14 @@ textarea{
 .cardSortDialogHeader p{flex-basis:100%}
 .cardSortList{margin:0;padding:0 14px 14px;overflow:auto;list-style:none}
 .cardSortList li{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
   gap:6px 8px;padding:6px 0;border-top:1px solid #d7e1ec;font-weight:700;
 }
+.cardSortList li.isDropTarget{box-shadow:inset 0 0 0 2px #155aa5;border-radius:8px}
+.cardSortList li.isDragging{opacity:.45}
+.cardQrDialog{width:min(350px,calc(100% - 24px))}
+.cardQrBody{display:grid;justify-items:center;gap:10px;padding:0 16px 16px;text-align:center}
+.cardQrBody canvas{max-width:100%;height:auto;image-rendering:pixelated}
 .cardSortListActions{display:flex;gap:4px}
 .cardSortListActions button{border-radius:8px;min-height:36px;padding:4px 8px;color:#155aa5}
 .cardSortListActions button:disabled{opacity:.42;cursor:default}
@@ -387,6 +406,7 @@ textarea{
 
     <div class="cardSortControls">
       <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog">カードの並べ替え</button>
+      <button type="button" class="portalBtn cardSortOpen" id="openHomeQr" aria-haspopup="dialog">このページのQR</button>
       <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
     </div>
     <dialog id="cardSortDialog" class="cardSortDialog" aria-labelledby="cardSortTitle">
@@ -394,10 +414,23 @@ textarea{
         <div class="cardSortDialogHeader">
           <h2 id="cardSortTitle">カードの並べ替え</h2>
           <button class="portalBtn" autofocus>閉じる</button>
-          <p class="cardSortHint">「↑」「↓」で1つずつ、「最上段」で一番上に移動します。変更は自動で保存されます。</p>
+          <p class="cardSortHint" id="cardSortListHint">「⠿」をドラッグするか、「↑」「↓」「最上段」で移動できます。変更は自動で保存されます。</p>
         </div>
         <ol id="cardSortList" class="cardSortList" role="list"></ol>
         <div id="cardSortListStatus" class="cardSortStatus" role="status"></div>
+      </form>
+    </dialog>
+    <dialog id="cardQrDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardQrTitle">
+      <form method="dialog">
+        <div class="cardSortDialogHeader">
+          <h2 id="cardQrTitle"></h2>
+          <button class="portalBtn" autofocus>閉じる</button>
+        </div>
+        <div class="cardQrBody">
+          <canvas id="cardQrCanvas" role="img" aria-labelledby="cardQrTitle"></canvas>
+          <p id="cardQrError" class="cardSortHint" hidden>QRコードを表示できませんでした。</p>
+          <a id="cardQrLink" target="_blank" rel="noopener noreferrer">リンクを開く</a>
+        </div>
       </form>
     </dialog>
     <div class="grid">
@@ -626,6 +659,7 @@ textarea{
     </div>
   </div>
 </section>
+<script src="assets/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="assets/js/staff-auth.js?v=20261004"></script>
 <script>
 const GAS = 'https://script.google.com/macros/s/AKfycbypkUc0MqZ07E7pZRglNPeRM56WbCcuWaLpRzi9bVFcPklHDxaaLC7GfzG6ozTGCbEX/exec';
@@ -943,6 +977,12 @@ async function saveAdminQrData(){
   const dialog = document.getElementById('cardSortDialog');
   const list = document.getElementById('cardSortList');
   const listStatus = document.getElementById('cardSortListStatus');
+  const qrDialog = document.getElementById('cardQrDialog');
+  const qrTitle = document.getElementById('cardQrTitle');
+  const qrCanvas = document.getElementById('cardQrCanvas');
+  const qrError = document.getElementById('cardQrError');
+  const qrLink = document.getElementById('cardQrLink');
+  const slotByRow = new WeakMap();
   const prefix = 'stepStaffAppCardOrder:v1:';
   const priorityRevision = 'stepStaffAppPriority:20261130:';
   const slots = [];
@@ -955,22 +995,90 @@ async function saveAdminQrData(){
   status.setAttribute('aria-live', 'polite');
   grid.before(status);
 
-  Array.from(grid.children).forEach(card => {
+  document.getElementById('openHomeQr').addEventListener('click', () => {
+    openQr('スタッフ用アプリ', new URL('./', location.href).href);
+  });
+
+  function openQr(title, url) {
+    qrTitle.textContent = title + 'のQRコード';
+    qrLink.href = url;
+    qrCanvas.hidden = false;
+    qrError.hidden = true;
+    try {
+      const code = qrcode(0, 'M');
+      code.addData(url);
+      code.make();
+      const modules = code.getModuleCount();
+      const quietZone = 4;
+      const scale = Math.floor(264 / (modules + 2 * quietZone));
+      const size = (modules + 2 * quietZone) * scale;
+      qrCanvas.width = qrCanvas.height = size;
+      const drawing = qrCanvas.getContext('2d');
+      drawing.fillStyle = '#fff';
+      drawing.fillRect(0, 0, size, size);
+      drawing.fillStyle = '#000';
+      for (let row = 0; row < modules; row++) {
+        for (let col = 0; col < modules; col++) {
+          if (code.isDark(row, col)) {
+            drawing.fillRect((col + quietZone) * scale, (row + quietZone) * scale, scale, scale);
+          }
+        }
+      }
+    } catch (error) {
+      qrCanvas.hidden = true;
+      qrError.hidden = false;
+    }
+    qrDialog.showModal();
+  }
+
+  function createDragHandle(title, hint = 'cardSortHint') {
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'cardDragHandle';
+    handle.textContent = '⠿';
+    handle.setAttribute('aria-label', title + 'を並べ替える');
+    handle.title = 'ドラッグして移動／矢印キーで並べ替え';
+    handle.setAttribute('aria-describedby', hint);
+    return handle;
+  }
+
+  Array.from(grid.children).forEach((card, index) => {
     const slot = document.createElement('div');
     slot.className = 'appSlot';
     slot.dataset.cardKey = card.id || card.getAttribute('href');
     card.before(slot);
     slot.append(card);
-    const handle = document.createElement('button');
-    handle.type = 'button';
-    handle.className = 'cardDragHandle';
-    handle.textContent = '⠿';
     const title = card.querySelector('.appTitle').lastElementChild.textContent.trim();
     slot.dataset.cardTitle = title;
-    handle.setAttribute('aria-label', title + 'を並べ替える');
-    handle.title = 'ドラッグして移動／矢印キーで並べ替え';
-    handle.setAttribute('aria-describedby', 'cardSortHint');
-    slot.append(handle);
+    const actions = document.createElement('div');
+    actions.className = 'cardQuickActions';
+    const description = card.querySelector('.desc');
+    if (description) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'portalBtn';
+      toggle.textContent = '説明';
+      toggle.setAttribute('aria-label', title + 'の説明');
+      description.id = 'homeCardDescription-' + index;
+      description.hidden = true;
+      toggle.setAttribute('aria-controls', description.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => {
+        toggle.setAttribute('aria-expanded', String(description.hidden));
+        description.hidden = !description.hidden;
+      });
+      actions.append(toggle);
+    }
+
+    const qrButton = document.createElement('button');
+    qrButton.type = 'button';
+    qrButton.className = 'portalBtn';
+    qrButton.textContent = 'QR';
+    qrButton.setAttribute('aria-label', title + 'のQRコード');
+    qrButton.setAttribute('aria-haspopup', 'dialog');
+    qrButton.addEventListener('click', () => openQr(title, card.href));
+    actions.append(qrButton, createDragHandle(title));
+    slot.append(actions);
     const syncVisibility = () => { slot.hidden = card.classList.contains('hidden'); };
     syncVisibility();
     new MutationObserver(syncVisibility).observe(card, { attributes: true, attributeFilter: ['class'] });
@@ -991,8 +1099,10 @@ async function saveAdminQrData(){
     let nextFocus;
     const rows = visible.map((slot, index) => {
       const row = document.createElement('li');
+      slotByRow.set(row, slot);
       const title = document.createElement('span');
       title.textContent = slot.dataset.cardTitle;
+      const handle = createDragHandle(title.textContent, 'cardSortListHint');
       const actions = document.createElement('div');
       actions.className = 'cardSortListActions';
       const moves = [
@@ -1014,10 +1124,10 @@ async function saveAdminQrData(){
         actions.append(button);
       });
       if (slot === focusSlot) {
-        const preferred = actions.children[focusAction];
+        const preferred = focusAction === 'drag' ? handle : actions.children[focusAction];
         nextFocus = preferred.disabled ? actions.querySelector('button:enabled') : preferred;
       }
-      row.append(title, actions);
+      row.append(handle, title, actions);
       return row;
     });
     list.replaceChildren(...rows);
@@ -1079,8 +1189,8 @@ async function saveAdminQrData(){
     }
   }
   function updateDropTarget(x, y) {
-    const slot = document.elementFromPoint(x, y)?.closest('.appSlot');
-    const target = slot?.parentElement === grid && slot !== drag.slot ? slot : null;
+    const item = document.elementFromPoint(x, y)?.closest(drag.selector);
+    const target = item?.parentElement === drag.container && item !== drag.item ? item : null;
     if (target === drag.target) return;
     drag.target?.classList.remove('isDropTarget');
     drag.target = target;
@@ -1089,42 +1199,58 @@ async function saveAdminQrData(){
 
   function finish(dropped = false) {
     if (!drag) return;
-    const { slot, target, pointerId, started, handle } = drag;
+    const { item, target, container, pointerId, started, handle } = drag;
     drag = null;
-    slot.classList.remove('isDragging');
+    item.classList.remove('isDragging');
     target?.classList.remove('isDropTarget');
     document.body.classList.remove('cardSortDragging');
-    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+    if (container.hasPointerCapture(pointerId)) container.releasePointerCapture(pointerId);
     if (!started) return;
     suppressDragClick = true;
     if (dropped && target) {
       // Put the dragged card in the highlighted card's original position.
-      const targetFollowsSource = slot.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
-      moveCard(slot, target, !targetFollowsSource);
-      handle?.focus({ preventScroll: true });
+      const targetFollowsSource = item.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (container === list) {
+        const slot = slotByRow.get(item);
+        moveCard(slot, slotByRow.get(target), !targetFollowsSource);
+        renderSortList(slot, 'drag');
+      } else {
+        moveCard(item, target, !targetFollowsSource);
+        handle?.focus({ preventScroll: true });
+      }
     } else {
       status.textContent = '並べ替えを取り消しました。';
     }
   }
 
-  grid.addEventListener('dragstart', event => event.preventDefault());
-  grid.addEventListener('click', event => {
+  function suppressClickAfterDrag(event) {
     if (event.target.closest('.cardDragHandle') || (suppressDragClick && event.detail > 0)) {
       event.preventDefault();
       event.stopPropagation();
     }
-  }, true);
-  grid.addEventListener('pointerdown', event => {
+  }
+  function startDrag(event) {
     if (!event.isPrimary || event.button !== 0 || drag) return;
     suppressDragClick = false;
-    const slot = event.target.closest('.appSlot');
+    const container = event.currentTarget;
+    const selector = container === list ? 'li' : '.appSlot';
+    const item = event.target.closest(selector);
     const handle = event.target.closest('.cardDragHandle');
     const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (!slot || (!handle && (event.pointerType !== 'mouse' || modified))) return;
+    if (!item || (!handle && (event.pointerType !== 'mouse' || modified || event.target.closest('button')))) return;
     drag = {
-      slot, handle, pointerId: event.pointerId, target: null, started: false,
+      item, container, selector, handle, pointerId: event.pointerId, target: null, started: false,
       startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY
     };
+  }
+
+  [grid, list].forEach(container => {
+    container.addEventListener('dragstart', event => event.preventDefault());
+    container.addEventListener('click', suppressClickAfterDrag, true);
+    container.addEventListener('pointerdown', startDrag);
+    container.addEventListener('lostpointercapture', event => {
+      if (event.target === container && drag?.pointerId === event.pointerId) finish();
+    });
   });
 
   document.addEventListener('pointermove', event => {
@@ -1134,8 +1260,8 @@ async function saveAdminQrData(){
     if (!drag.started) {
       if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;
       drag.started = true;
-      grid.setPointerCapture(event.pointerId);
-      drag.slot.classList.add('isDragging');
+      drag.container.setPointerCapture(event.pointerId);
+      drag.item.classList.add('isDragging');
       document.body.classList.add('cardSortDragging');
       requestAnimationFrame(autoScroll);
     }
@@ -1144,9 +1270,11 @@ async function saveAdminQrData(){
   }, { passive: false });
   function autoScroll() {
     if (!drag?.started) return;
-    const delta = drag.y < 55 ? -12 : drag.y > innerHeight - 55 ? 12 : 0;
+    const scroller = drag.container === list ? list : window;
+    const bounds = scroller === list ? list.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const delta = drag.y < bounds.top + 48 ? -12 : drag.y > bounds.bottom - 48 ? 12 : 0;
     if (delta) {
-      window.scrollBy(0, delta);
+      scroller.scrollBy(0, delta);
       updateDropTarget(drag.x, drag.y);
     }
     requestAnimationFrame(autoScroll);
@@ -1159,9 +1287,6 @@ async function saveAdminQrData(){
   document.addEventListener('pointercancel', event => {
     if (drag?.pointerId === event.pointerId) finish();
   });
-  grid.addEventListener('lostpointercapture', event => {
-    if (event.target === grid && drag?.pointerId === event.pointerId) finish();
-  });
   window.addEventListener('blur', () => finish());
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && drag) {
@@ -1169,11 +1294,12 @@ async function saveAdminQrData(){
       finish();
     }
   });
-  grid.addEventListener('keydown', event => {
+  function moveWithKey(event) {
     const handle = event.target.closest('.cardDragHandle');
     if (!handle || drag || !['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const slot = handle.closest('.appSlot');
+    const inList = event.currentTarget === list;
+    const slot = inList ? slotByRow.get(handle.closest('li')) : handle.closest('.appSlot');
     const visible = visibleSlots();
     const index = visible.indexOf(slot);
     const backwards = ['ArrowUp', 'ArrowLeft', 'Home'].includes(event.key);
@@ -1181,8 +1307,11 @@ async function saveAdminQrData(){
       : visible[index + (backwards ? -1 : 1)];
     if (!target || target === slot) return;
     moveCard(slot, target, backwards);
-    handle.focus();
-  });
+    if (inList) renderSortList(slot, 'drag');
+    else handle.focus();
+  }
+  grid.addEventListener('keydown', moveWithKey);
+  list.addEventListener('keydown', moveWithKey);
   window.StepCardSort = { restore };
 })();
 </script>
