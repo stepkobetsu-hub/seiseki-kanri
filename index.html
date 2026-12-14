@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-winter-schedule-cards -->
+<!-- staff-app-version:20261214-stashed-card-list -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -362,7 +362,19 @@ textarea{
 .cardQrBody canvas{max-width:100%;height:auto;image-rendering:pixelated}
 .cardSortListActions{display:flex;gap:4px}
 .cardStash{margin-top:18px;padding-top:10px;border-top:1px solid #d7e1ec;color:#42627f}
-.cardStash h2{margin:0 0 7px;font-size:.84rem}
+.cardStashHeader{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.cardStash h2{margin:0;font-size:.84rem}
+.cardStashDetailsList{margin:0;padding:0 14px 14px;overflow:auto;list-style:none}
+.cardStashDetailsList li{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 0;border-top:1px solid #d7e1ec;
+}
+.cardStashDetailsList li .portalBtn{flex:none;min-height:34px}
+.cardStashDetailsList a{color:#155aa5;font-weight:700;overflow-wrap:anywhere}
+.cardStashDetailsList .portalBtn:focus-visible,.cardStashDetailsList a:focus-visible{
+  outline:3px solid #e3a008;outline-offset:1px;
+}
+.cardStashEmpty{padding:0 14px 14px}
 .cardStashList{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .cardStashList li{display:grid;justify-items:center;gap:2px;width:44px}
 .cardStashLink{
@@ -439,6 +451,7 @@ textarea{
 
     <div class="cardSortControls">
       <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog">カードの並べ替え</button>
+      <button type="button" class="portalBtn cardSortOpen" id="openStashList" aria-haspopup="dialog">しまわれたカード一覧</button>
       <button type="button" class="portalBtn cardSortOpen" id="openHomeQr" aria-haspopup="dialog">このページのQR</button>
       <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
     </div>
@@ -451,6 +464,17 @@ textarea{
         </div>
         <ol id="cardSortList" class="cardSortList" role="list"></ol>
         <div id="cardSortListStatus" class="cardSortStatus" role="status"></div>
+      </form>
+    </dialog>
+    <dialog id="cardStashDialog" class="cardSortDialog" aria-labelledby="cardStashDialogTitle">
+      <form method="dialog">
+        <div class="cardSortDialogHeader">
+          <h2 id="cardStashDialogTitle">しまわれたカード一覧</h2>
+          <button class="portalBtn" autofocus>閉じる</button>
+        </div>
+        <p id="cardStashEmpty" class="cardSortHint cardStashEmpty" hidden>しまわれたカードはありません。</p>
+        <ul id="cardStashDetailsList" class="cardStashDetailsList" role="list"></ul>
+        <div id="cardStashDialogStatus" class="cardSortStatus" role="status"></div>
       </form>
     </dialog>
     <dialog id="cardAppearanceDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardAppearanceTitle">
@@ -740,7 +764,10 @@ textarea{
       </a>
     </div>
     <section id="cardStash" class="cardStash" aria-labelledby="cardStashSummary" hidden>
-      <h2 id="cardStashSummary" tabindex="-1">しまわれたカード</h2>
+      <div class="cardStashHeader">
+        <h2 id="cardStashSummary" tabindex="-1">しまわれたカード</h2>
+        <button type="button" class="portalBtn" id="openStashListFromShelf" aria-haspopup="dialog">一覧を開く</button>
+      </div>
       <ul id="cardStashList" class="cardStashList"></ul>
     </section>
   </section>
@@ -1108,6 +1135,12 @@ async function saveAdminQrData(){
   const stash = document.getElementById('cardStash');
   const stashSummary = document.getElementById('cardStashSummary');
   const stashList = document.getElementById('cardStashList');
+  const stashDialog = document.getElementById('cardStashDialog');
+  const stashDetailsList = document.getElementById('cardStashDetailsList');
+  const stashEmpty = document.getElementById('cardStashEmpty');
+  const stashDialogStatus = document.getElementById('cardStashDialogStatus');
+  const openStashList = document.getElementById('openStashList');
+  const openStashListFromShelf = document.getElementById('openStashListFromShelf');
   const openSort = document.getElementById('openCardSort');
   const stashed = new Set();
   const appearance = new Map();
@@ -1314,6 +1347,19 @@ async function saveAdminQrData(){
     slot.hidden = !isAllowed(slot) || stashed.has(slot.dataset.cardKey);
   }
 
+  function openStashDialog() {
+    renderStash();
+    stashDetailsList.scrollTop = 0;
+    stashDialogStatus.textContent = '';
+    stashDialog.showModal();
+  }
+
+  openStashList.addEventListener('click', openStashDialog);
+  openStashListFromShelf.addEventListener('click', openStashDialog);
+  stashDialog.addEventListener('close', () => {
+    if (stash.hidden) openStashList.focus({ preventScroll: true });
+  });
+
   function stashButton(slot, hide) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -1322,11 +1368,13 @@ async function saveAdminQrData(){
     button.setAttribute('aria-label', slot.dataset.cardTitle + 'を' + button.textContent);
     button.addEventListener('click', () => {
       const index = hide ? visibleSlots().indexOf(slot) : -1;
+      const dialogRow = button.closest('#cardStashDetailsList li');
+      const restoreIndex = dialogRow ? Array.from(stashDetailsList.children).indexOf(dialogRow) : -1;
       if (hide) stashed.add(slot.dataset.cardKey);
       else stashed.delete(slot.dataset.cardKey);
       syncSlotVisibility(slot);
       renderStash();
-      const feedback = dialog.open ? listStatus : status;
+      const feedback = dialog.open ? listStatus : stashDialog.open ? stashDialogStatus : status;
       try {
         localStorage.setItem(stashKey, JSON.stringify([...stashed]));
         feedback.textContent = slot.dataset.cardTitle + (hide ? 'をしまいました。' : 'を戻しました。');
@@ -1342,38 +1390,51 @@ async function saveAdminQrData(){
         } else {
           (next?.querySelector('.app') || stashSummary).focus({ preventScroll: true });
         }
+      } else if (restoreIndex >= 0) {
+        const rows = stashDetailsList.children;
+        const next = rows[Math.min(restoreIndex, rows.length - 1)]?.querySelector('button');
+        if (next) next.focus();
+        else stashDialog.querySelector('[autofocus]').focus({ preventScroll: true });
       } else {
-        (stash.hidden ? openSort : stashSummary).focus({ preventScroll: true });
+        (stash.hidden ? openStashList : stashSummary).focus({ preventScroll: true });
       }
     });
     return button;
   }
 
+  function buildStashRow(slot, compact) {
+    const row = document.createElement('li');
+    const card = slot.querySelector('.app');
+    const link = document.createElement('a');
+    link.href = card.href;
+    link.target = card.target;
+    link.rel = card.rel;
+    const title = slot.dataset.cardTitle;
+    if (compact) {
+      link.className = 'cardStashLink';
+      link.title = title;
+      link.setAttribute('aria-label', title);
+      const icon = card.querySelector('.ico').cloneNode(true);
+      icon.setAttribute('aria-hidden', 'true');
+      const cardStyle = getComputedStyle(card);
+      link.style.backgroundColor = cardStyle.backgroundColor;
+      link.style.color = cardStyle.color;
+      link.append(icon);
+    } else {
+      link.textContent = title;
+    }
+    row.append(link, stashButton(slot, false));
+    return row;
+  }
+
   function renderStash() {
-    const rows = Array.from(grid.children)
-      .filter(slot => stashed.has(slot.dataset.cardKey) && isAllowed(slot))
-      .map(slot => {
-        const row = document.createElement('li');
-        const card = slot.querySelector('.app');
-        const link = document.createElement('a');
-        link.href = card.href;
-        link.target = card.target;
-        link.rel = card.rel;
-        link.className = 'cardStashLink';
-        link.title = slot.dataset.cardTitle;
-        link.setAttribute('aria-label', slot.dataset.cardTitle);
-        const icon = card.querySelector('.ico').cloneNode(true);
-        icon.setAttribute('aria-hidden', 'true');
-        const cardStyle = getComputedStyle(card);
-        link.style.backgroundColor = cardStyle.backgroundColor;
-        link.style.color = cardStyle.color;
-        link.append(icon);
-        row.append(link, stashButton(slot, false));
-        return row;
-      });
-    stash.hidden = rows.length === 0;
-    stashSummary.textContent = 'しまわれたカード（' + rows.length + '）';
-    stashList.replaceChildren(...rows);
+    const hiddenSlots = Array.from(grid.children)
+      .filter(slot => stashed.has(slot.dataset.cardKey) && isAllowed(slot));
+    stash.hidden = hiddenSlots.length === 0;
+    stashEmpty.hidden = !stash.hidden;
+    stashSummary.textContent = 'しまわれたカード（' + hiddenSlots.length + '）';
+    stashList.replaceChildren(...hiddenSlots.map(slot => buildStashRow(slot, true)));
+    stashDetailsList.replaceChildren(...hiddenSlots.map(slot => buildStashRow(slot, false)));
   }
 
   function moveCard(slot, target, backwards) {
