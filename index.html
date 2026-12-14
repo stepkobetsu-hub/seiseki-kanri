@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-stashed-card-list -->
+<!-- staff-app-version:20261214-stashed-card-names -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -376,13 +376,15 @@ textarea{
 }
 .cardStashEmpty{padding:0 14px 14px}
 .cardStashList{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
-.cardStashList li{display:grid;justify-items:center;gap:2px;width:44px}
+.cardStashList li{display:grid;grid-template-rows:1fr auto;gap:3px;width:84px}
 .cardStashLink{
-  display:grid;place-items:center;width:36px;height:34px;
+  display:grid;grid-template-rows:24px auto;justify-items:center;align-content:start;
+  gap:3px;min-width:0;min-height:56px;padding:4px;
   border:1px solid #b8cadd;border-radius:8px;text-decoration:none;
 }
-.cardStashLink .ico{width:auto;height:auto;background:none;color:inherit;font-size:1.15rem}
-.cardStashLink .ico img{width:22px;height:22px}
+.cardStashLink .ico{width:auto;height:24px;background:none;color:inherit;font-size:1.25rem}
+.cardStashLink .ico img{width:24px;height:24px}
+.cardStashName{width:100%;font-size:.69rem;line-height:1.25;text-align:center;overflow-wrap:anywhere}
 .cardStashList .portalBtn{width:100%;min-height:22px;padding:1px 2px;font-size:.68rem}
 .cardStashLink:focus-visible,.cardStashList .portalBtn:focus-visible{
   outline:3px solid #e3a008;outline-offset:1px;
@@ -1419,7 +1421,10 @@ async function saveAdminQrData(){
       const cardStyle = getComputedStyle(card);
       link.style.backgroundColor = cardStyle.backgroundColor;
       link.style.color = cardStyle.color;
-      link.append(icon);
+      const name = document.createElement('span');
+      name.className = 'cardStashName';
+      name.textContent = title;
+      link.append(icon, name);
     } else {
       link.textContent = title;
     }
