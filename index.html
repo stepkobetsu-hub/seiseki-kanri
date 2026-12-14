@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-card-qr-compact -->
+<!-- staff-app-version:20261214-card-stash -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -346,6 +346,15 @@ textarea{
 .cardQrBody{display:grid;justify-items:center;gap:10px;padding:0 16px 16px;text-align:center}
 .cardQrBody canvas{max-width:100%;height:auto;image-rendering:pixelated}
 .cardSortListActions{display:flex;gap:4px}
+.cardStash{margin:0 0 12px;color:#42627f;font-size:.9rem}
+.cardStash summary{width:fit-content;cursor:pointer;font-weight:800;padding:5px 0}
+.cardStashList{margin:0;padding:5px 0;list-style:none}
+.cardStashList li{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:3px 0}
+.cardStashList a{color:#155aa5;overflow-wrap:anywhere}
+@media(max-width:420px){
+  .cardSortList li{grid-template-columns:auto minmax(0,1fr)}
+  .cardSortListActions{grid-column:2;flex-wrap:wrap}
+}
 .cardSortListActions button{border-radius:8px;min-height:36px;padding:4px 8px;color:#155aa5}
 .cardSortListActions button:disabled{opacity:.42;cursor:default}
 .cardSortListActions button:focus-visible,.cardSortDialogHeader button:focus-visible,.cardSortOpen:focus-visible{
@@ -414,12 +423,16 @@ textarea{
         <div class="cardSortDialogHeader">
           <h2 id="cardSortTitle">カードの並べ替え</h2>
           <button class="portalBtn" autofocus>閉じる</button>
-          <p class="cardSortHint" id="cardSortListHint">「⠿」をドラッグするか、「↑」「↓」「最上段」で移動できます。変更は自動で保存されます。</p>
+          <p class="cardSortHint" id="cardSortListHint">「⠿」や「↑」「↓」「最上段」で移動できます。「しまう」でカードを一覧から片付けられます。</p>
         </div>
         <ol id="cardSortList" class="cardSortList" role="list"></ol>
         <div id="cardSortListStatus" class="cardSortStatus" role="status"></div>
       </form>
     </dialog>
+    <details id="cardStash" class="cardStash" hidden>
+      <summary id="cardStashSummary">しまったカード</summary>
+      <ul id="cardStashList" class="cardStashList"></ul>
+    </details>
     <dialog id="cardQrDialog" class="cardSortDialog cardQrDialog" aria-labelledby="cardQrTitle">
       <form method="dialog">
         <div class="cardSortDialogHeader">
@@ -620,6 +633,66 @@ textarea{
         <div class="go">開く</div>
       </a>
 
+      <a class="app hidden" id="studentDirectoryCard" data-required-permission="2" href="student_directory.html">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🔎</span><span>生徒情報検索</span></div>
+          <p class="desc">生徒の基本情報や登録情報を検索します。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="timetableSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/12MO9m4jY4SqnjMrn5lN0AnDGctu6oe985EGWLKf7T8E/edit?pli=1&amp;gid=1992182044#gid=1992182044" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🗓️</span><span>時間割（スプレッドシート）</span></div>
+          <p class="desc">時間割のGoogleスプレッドシートを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="studentMasterSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/1CIJkTlYUcUkbb8jBdFc6L8D5ubTGsxwNxFv01ten-Zk/edit?gid=674620482#gid=674620482" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🗂️</span><span>生徒マスタ</span></div>
+          <p class="desc">生徒マスタのGoogleスプレッドシートを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="teacherMasterSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/1L5aFDXAmfUDkBg8d7X3WqJgMhdMq5tM5sfUZ2G-M58E/edit?gid=2020620808#gid=2020620808" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">👥</span><span>講師マスタ</span></div>
+          <p class="desc">講師マスタのGoogleスプレッドシートを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="reactionListCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/18VKKfPZ_AE-j-mz995Aru0KLLsWsFdoizBXH9PTYyaA/edit?resourcekey=&amp;gid=364872372#gid=364872372" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">📋</span><span>反応リスト</span></div>
+          <p class="desc">反応リストのGoogleスプレッドシートを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="accountingCard" data-required-permission="2" href="https://script.google.com/macros/s/AKfycbzPMsfBR4XkOqqQJrt-JCc-ALjI7Pha2XEq80DVtyd3-OCBRwdMbuDUq_vmL57yMhql7A/exec" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">📒</span><span>経理管理</span></div>
+          <p class="desc">経理管理アプリを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="moneyForwardInvoicesCard" data-required-permission="2" href="https://invoice.moneyforward.com/billings" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🧾</span><span>請求書（マネーフォワード）</span></div>
+          <p class="desc">マネーフォワード クラウド請求書の一覧を開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="stepBillingCard" data-required-permission="2" href="https://step-billing.mintcocoajasmine.chatgpt.site/" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">💴</span><span>請求管理</span></div>
+          <p class="desc">STEPの請求管理アプリを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="kfrontCard" data-required-permission="2" href="https://sec.kfront.jp/rlroot/CM_0010_Login" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🏦</span><span>Kfront</span></div>
+          <p class="desc">口座振替のWeb口座登録サービスにログインします。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="ricohLeaseCollectCard" data-required-permission="2" href="https://web4.r-lease.co.jp/kaisyu/liquid/index.html" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">💳</span><span>リコーリースコレクト</span></div>
+          <p class="desc">リコーリースの口座振替サービスを開きます。</p>
+        </div>
+      </a>
     </div>
   </section>
 </main>
@@ -983,10 +1056,17 @@ async function saveAdminQrData(){
   const qrError = document.getElementById('cardQrError');
   const qrLink = document.getElementById('cardQrLink');
   const slotByRow = new WeakMap();
+  const stash = document.getElementById('cardStash');
+  const stashSummary = document.getElementById('cardStashSummary');
+  const stashList = document.getElementById('cardStashList');
+  const openSort = document.getElementById('openCardSort');
+  const stashed = new Set();
+  const stashPrefix = 'stepStaffAppStashedCards:v1:';
   const prefix = 'stepStaffAppCardOrder:v1:';
   const priorityRevision = 'stepStaffAppPriority:20261130:';
   const slots = [];
   let storageKey = '';
+  let stashKey = '';
   let drag = null;
   let suppressDragClick = false;
   const status = document.createElement('span');
@@ -1079,14 +1159,75 @@ async function saveAdminQrData(){
     qrButton.addEventListener('click', () => openQr(title, card.href));
     actions.append(qrButton, createDragHandle(title));
     slot.append(actions);
-    const syncVisibility = () => { slot.hidden = card.classList.contains('hidden'); };
-    syncVisibility();
-    new MutationObserver(syncVisibility).observe(card, { attributes: true, attributeFilter: ['class'] });
+    syncSlotVisibility(slot);
+    new MutationObserver(() => {
+      syncSlotVisibility(slot);
+      renderStash();
+    }).observe(card, { attributes: true, attributeFilter: ['class'] });
     slots.push(slot);
   });
 
   const order = () => Array.from(grid.children).map(slot => slot.dataset.cardKey);
   const visibleSlots = () => Array.from(grid.children).filter(slot => !slot.hidden);
+
+  function isAllowed(slot) {
+    return !slot.querySelector('.app').classList.contains('hidden');
+  }
+
+  function syncSlotVisibility(slot) {
+    slot.hidden = !isAllowed(slot) || stashed.has(slot.dataset.cardKey);
+  }
+
+  function stashButton(slot, hide) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'portalBtn';
+    button.textContent = hide ? 'しまう' : '戻す';
+    button.setAttribute('aria-label', slot.dataset.cardTitle + 'を' + button.textContent);
+    button.addEventListener('click', () => {
+      const index = hide ? visibleSlots().indexOf(slot) : -1;
+      if (hide) stashed.add(slot.dataset.cardKey);
+      else stashed.delete(slot.dataset.cardKey);
+      syncSlotVisibility(slot);
+      renderStash();
+      const feedback = dialog.open ? listStatus : status;
+      try {
+        localStorage.setItem(stashKey, JSON.stringify([...stashed]));
+        feedback.textContent = slot.dataset.cardTitle + (hide ? 'をしまいました。' : 'を戻しました。');
+      } catch (error) {
+        feedback.textContent = '変更を保存できませんでした。';
+      }
+      if (hide) {
+        const remaining = visibleSlots();
+        const next = remaining[Math.min(index, remaining.length - 1)];
+        renderSortList(next, 'stash');
+        if (!next) dialog.querySelector('[autofocus]').focus({ preventScroll: true });
+      } else {
+        (stash.hidden ? openSort : stashSummary).focus({ preventScroll: true });
+      }
+    });
+    return button;
+  }
+
+  function renderStash() {
+    const rows = Array.from(grid.children)
+      .filter(slot => stashed.has(slot.dataset.cardKey) && isAllowed(slot))
+      .map(slot => {
+        const row = document.createElement('li');
+        const card = slot.querySelector('.app');
+        const link = document.createElement('a');
+        link.href = card.href;
+        link.target = card.target;
+        link.rel = card.rel;
+        link.textContent = slot.dataset.cardTitle;
+        row.append(link, stashButton(slot, false));
+        return row;
+      });
+    stash.hidden = rows.length === 0;
+    if (stash.hidden) stash.open = false;
+    stashSummary.textContent = 'しまったカード（' + rows.length + '）';
+    stashList.replaceChildren(...rows);
+  }
 
   function moveCard(slot, target, backwards) {
     if (backwards) target.before(slot);
@@ -1123,8 +1264,10 @@ async function saveAdminQrData(){
         });
         actions.append(button);
       });
+      actions.append(stashButton(slot, true));
       if (slot === focusSlot) {
-        const preferred = focusAction === 'drag' ? handle : actions.children[focusAction];
+        const preferred = focusAction === 'drag' ? handle
+          : focusAction === 'stash' ? actions.lastElementChild : actions.children[focusAction];
         nextFocus = preferred.disabled ? actions.querySelector('button:enabled') : preferred;
       }
       row.append(handle, title, actions);
@@ -1137,7 +1280,7 @@ async function saveAdminQrData(){
     }
   }
 
-  document.getElementById('openCardSort').addEventListener('click', () => {
+  openSort.addEventListener('click', () => {
     renderSortList();
     list.scrollTop = 0;
     listStatus.textContent = '';
@@ -1166,6 +1309,13 @@ async function saveAdminQrData(){
   }
   function restore(code) {
     storageKey = prefix + (code || 'default');
+    stashKey = stashPrefix + (code || 'default');
+    stashed.clear();
+    try {
+      const saved = JSON.parse(localStorage.getItem(stashKey) || '[]');
+      if (Array.isArray(saved)) saved.forEach(key => stashed.add(key));
+    } catch (error) { /* Open with all authorized cards visible. */ }
+    slots.forEach(syncSlotVisibility);
     let keys = [];
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -1180,6 +1330,7 @@ async function saveAdminQrData(){
       keys = priority.concat(keys.filter(key => !priority.includes(key)));
     }
     applyOrder(keys);
+    renderStash();
     if (dialog.open) queueMicrotask(() => renderSortList());
     if (promote) {
       try {
