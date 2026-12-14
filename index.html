@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-stashed-card-names -->
+<!-- staff-app-version:20261214-normal-timetable -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -384,7 +384,7 @@ textarea{
 }
 .cardStashLink .ico{width:auto;height:24px;background:none;color:inherit;font-size:1.25rem}
 .cardStashLink .ico img{width:24px;height:24px}
-.cardStashName{width:100%;font-size:.69rem;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+.cardStashName{width:100%;font-size:.64rem;line-height:1.25;text-align:center;overflow-wrap:anywhere}
 .cardStashList .portalBtn{width:100%;min-height:22px;padding:1px 2px;font-size:.68rem}
 .cardStashLink:focus-visible,.cardStashList .portalBtn:focus-visible{
   outline:3px solid #e3a008;outline-offset:1px;
@@ -554,7 +554,12 @@ textarea{
         <div class="go">Android・iPhoneの入口を開く</div>
       </a>
 
-      <a class="app primary" href="timetable.html"><div><div class="appTitle"><span class="ico">🗓️</span><span>時間割</span></div><p class="desc">神領校・大手町校の時間割を追加作成、振替・担当変更し、日々の案内を印刷します。権限1以上。</p></div><div class="go">開く</div></a>
+      <a class="app hidden" id="timetableSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/12MO9m4jY4SqnjMrn5lN0AnDGctu6oe985EGWLKf7T8E/edit?pli=1&amp;gid=1992182044#gid=1992182044" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🗓️</span><span>通常時間割</span></div>
+          <p class="desc">通常授業の時間割をGoogleスプレッドシートで開きます。</p>
+        </div>
+      </a>
 
       <a class="app primary" href="https://step-name-badge.mintcocoajasmine.chatgpt.site" target="_blank" rel="noopener noreferrer">
         <div>
@@ -696,12 +701,6 @@ textarea{
         <div>
           <div class="appTitle"><span class="ico" aria-hidden="true">🔎</span><span>生徒情報検索</span></div>
           <p class="desc">生徒の基本情報や登録情報を検索します。</p>
-        </div>
-      </a>
-      <a class="app hidden" id="timetableSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/12MO9m4jY4SqnjMrn5lN0AnDGctu6oe985EGWLKf7T8E/edit?pli=1&amp;gid=1992182044#gid=1992182044" target="_blank" rel="noopener noreferrer">
-        <div>
-          <div class="appTitle"><span class="ico" aria-hidden="true">🗓️</span><span>時間割（スプレッドシート）</span></div>
-          <p class="desc">時間割のGoogleスプレッドシートを開きます。</p>
         </div>
       </a>
       <a class="app hidden" id="winterScheduleSheetCard" data-required-permission="2" href="https://docs.google.com/spreadsheets/d/1a20-wWWmTgzXDR7J0cO2VNZUWE9o171GcO-708mLjnA/edit?gid=2026112901#gid=2026112901" target="_blank" rel="noopener noreferrer">
@@ -1524,6 +1523,16 @@ async function saveAdminQrData(){
     storageKey = prefix + (code || 'default');
     stashKey = stashPrefix + (code || 'default');
     appearanceKey = 'stepStaffAppCardAppearance:v1:' + (code || 'default');
+    const oldTimetableKey = 'timetable.html';
+    const timetableKey = 'timetableSheetCard';
+    let keys = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      if (Array.isArray(saved)) keys = saved.filter(key => typeof key === 'string');
+    } catch (error) { /* Fall back to the original order. */ }
+    const hadOldTimetable = keys.includes(oldTimetableKey);
+    if (hadOldTimetable) keys = keys.filter(key => key !== timetableKey)
+      .map(key => key === oldTimetableKey ? timetableKey : key);
     appearance.clear();
     try {
       const saved = JSON.parse(localStorage.getItem(appearanceKey) || '[]');
@@ -1537,18 +1546,28 @@ async function saveAdminQrData(){
         });
       }
     } catch (error) { /* Keep the original colors and icons. */ }
+    if (appearance.has(oldTimetableKey)) {
+      appearance.set(timetableKey, appearance.get(oldTimetableKey));
+      appearance.delete(oldTimetableKey);
+      try {
+        localStorage.setItem(appearanceKey, JSON.stringify([...appearance]));
+      } catch (error) { /* The migrated appearance can still be used. */ }
+    }
     slots.forEach(applyAppearance);
     stashed.clear();
     try {
       const saved = JSON.parse(localStorage.getItem(stashKey) || '[]');
       if (Array.isArray(saved)) saved.forEach(key => stashed.add(key));
     } catch (error) { /* Open with all authorized cards visible. */ }
+    const oldTimetableWasStashed = stashed.delete(oldTimetableKey);
+    if (hadOldTimetable || oldTimetableWasStashed) {
+      if (oldTimetableWasStashed) stashed.add(timetableKey);
+      else stashed.delete(timetableKey);
+      try {
+        localStorage.setItem(stashKey, JSON.stringify([...stashed]));
+      } catch (error) { /* Keep the migrated state for the current visit. */ }
+    }
     slots.forEach(syncSlotVisibility);
-    let keys = [];
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      if (Array.isArray(saved)) keys = saved.filter(key => typeof key === 'string');
-    } catch (error) { /* Fall back to the original order. */ }
     const priorityKey = priorityRevision + (code || 'default');
     let promote = true;
     try { promote = localStorage.getItem(priorityKey) !== '1'; } catch (error) {}
@@ -1560,10 +1579,10 @@ async function saveAdminQrData(){
     applyOrder(keys);
     renderStash();
     if (dialog.open) queueMicrotask(() => renderSortList());
-    if (promote) {
+    if (promote || hadOldTimetable) {
       try {
         localStorage.setItem(storageKey, JSON.stringify(order()));
-        localStorage.setItem(priorityKey, '1');
+        if (promote) localStorage.setItem(priorityKey, '1');
       } catch (error) { /* The main tools still appear first when storage is unavailable. */ }
     }
   }
