@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-card-drag-drop -->
+<!-- staff-app-version:20261214-card-sort-list -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -307,7 +307,31 @@ textarea{
   border-radius:12px;
 }
 .cardSortDragging,.cardSortDragging *{cursor:grabbing!important;user-select:none!important}
-.cardSortHint{margin:0 0 12px;color:#52667c;font-size:.85rem;line-height:1.6}
+.cardSortControls{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px;
+}
+.cardSortHint{margin:0;color:#52667c;font-size:.85rem;line-height:1.6}
+.cardSortOpen{border-color:#155aa5;color:#155aa5;background:#fff;font-size:.86rem}
+.cardSortDialog{
+  width:min(600px,calc(100% - 24px));max-height:min(85vh,720px);
+  padding:0;border:1px solid #cbd8e6;border-radius:14px;color:#102033;background:#fff;
+}
+.cardSortDialog::backdrop{background:rgba(16,32,51,.55)}
+.cardSortDialog > form{margin:0;display:flex;flex-direction:column;max-height:inherit}
+.cardSortDialogHeader{padding:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.cardSortDialogHeader h2{font-size:1.06rem;margin:0}
+.cardSortDialogHeader p{flex-basis:100%}
+.cardSortList{margin:0;padding:0 14px 14px;overflow:auto;list-style:none}
+.cardSortList li{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:6px 8px;padding:6px 0;border-top:1px solid #d7e1ec;font-weight:700;
+}
+.cardSortListActions{display:flex;gap:4px}
+.cardSortListActions button{border-radius:8px;min-height:36px;padding:4px 8px;color:#155aa5}
+.cardSortListActions button:disabled{opacity:.42;cursor:default}
+.cardSortListActions button:focus-visible,.cardSortDialogHeader button:focus-visible,.cardSortOpen:focus-visible{
+  outline:3px solid #e3a008;outline-offset:1px;
+}
 .cardSortStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* Main staff tools: bright backgrounds with readable dark text. */
@@ -361,7 +385,21 @@ textarea{
       </div>
     </div>
 
-    <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
+    <div class="cardSortControls">
+      <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog">カードの並べ替え</button>
+      <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
+    </div>
+    <dialog id="cardSortDialog" class="cardSortDialog" aria-labelledby="cardSortTitle">
+      <form method="dialog">
+        <div class="cardSortDialogHeader">
+          <h2 id="cardSortTitle">カードの並べ替え</h2>
+          <button class="portalBtn" autofocus>閉じる</button>
+          <p class="cardSortHint">「↑」「↓」で1つずつ、「最上段」で一番上に移動します。変更は自動で保存されます。</p>
+        </div>
+        <ol id="cardSortList" class="cardSortList" role="list"></ol>
+        <div id="cardSortListStatus" class="cardSortStatus" role="status"></div>
+      </form>
+    </dialog>
     <div class="grid">
       <a data-home-priority="1" class="app featured featured-documents" id="staffDocumentsCard" href="staff_documents.html">
         <div>
@@ -902,6 +940,9 @@ async function saveAdminQrData(){
 (() => {
   const grid = document.querySelector('#homePage .grid');
   if (!grid) return;
+  const dialog = document.getElementById('cardSortDialog');
+  const list = document.getElementById('cardSortList');
+  const listStatus = document.getElementById('cardSortListStatus');
   const prefix = 'stepStaffAppCardOrder:v1:';
   const priorityRevision = 'stepStaffAppPriority:20261130:';
   const slots = [];
@@ -924,7 +965,8 @@ async function saveAdminQrData(){
     handle.type = 'button';
     handle.className = 'cardDragHandle';
     handle.textContent = '⠿';
-    const title = card.querySelector('.appTitle').textContent.trim();
+    const title = card.querySelector('.appTitle').lastElementChild.textContent.trim();
+    slot.dataset.cardTitle = title;
     handle.setAttribute('aria-label', title + 'を並べ替える');
     handle.title = 'ドラッグして移動／矢印キーで並べ替え';
     handle.setAttribute('aria-describedby', 'cardSortHint');
@@ -936,6 +978,62 @@ async function saveAdminQrData(){
   });
 
   const order = () => Array.from(grid.children).map(slot => slot.dataset.cardKey);
+  const visibleSlots = () => Array.from(grid.children).filter(slot => !slot.hidden);
+
+  function moveCard(slot, target, backwards) {
+    if (backwards) target.before(slot);
+    else target.after(slot);
+    save();
+  }
+
+  function renderSortList(focusSlot, focusAction) {
+    const visible = visibleSlots();
+    let nextFocus;
+    const rows = visible.map((slot, index) => {
+      const row = document.createElement('li');
+      const title = document.createElement('span');
+      title.textContent = slot.dataset.cardTitle;
+      const actions = document.createElement('div');
+      actions.className = 'cardSortListActions';
+      const moves = [
+        { label: '最上段', description: '一番上に移動', target: visible[0], backwards: true },
+        { label: '↑', description: '1つ上に移動', target: visible[index - 1], backwards: true },
+        { label: '↓', description: '1つ下に移動', target: visible[index + 1], backwards: false }
+      ];
+      moves.forEach((move, actionIndex) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'portalBtn';
+        button.textContent = move.label;
+        button.setAttribute('aria-label', title.textContent + 'を' + move.description);
+        button.disabled = !move.target || move.target === slot;
+        button.addEventListener('click', () => {
+          moveCard(slot, move.target, move.backwards);
+          renderSortList(slot, actionIndex);
+        });
+        actions.append(button);
+      });
+      if (slot === focusSlot) {
+        const preferred = actions.children[focusAction];
+        nextFocus = preferred.disabled ? actions.querySelector('button:enabled') : preferred;
+      }
+      row.append(title, actions);
+      return row;
+    });
+    list.replaceChildren(...rows);
+    if (nextFocus) {
+      nextFocus.focus({ preventScroll: true });
+      nextFocus.closest('li').scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  document.getElementById('openCardSort').addEventListener('click', () => {
+    renderSortList();
+    list.scrollTop = 0;
+    listStatus.textContent = '';
+    dialog.showModal();
+  });
+
   function applyOrder(keys) {
     const byKey = new Map(slots.map(slot => [slot.dataset.cardKey, slot]));
     const used = new Set();
@@ -948,11 +1046,12 @@ async function saveAdminQrData(){
   }
   function save() {
     if (!storageKey) return;
+    const feedback = dialog.open ? listStatus : status;
     try {
       localStorage.setItem(storageKey, JSON.stringify(order()));
-      status.textContent = 'カードの並び順を保存しました。';
+      feedback.textContent = 'カードの並び順を保存しました。';
     } catch (error) {
-      status.textContent = 'カードを移動しました。並び順を保存できませんでした。';
+      feedback.textContent = 'カードを移動しました。並び順を保存できませんでした。';
     }
   }
   function restore(code) {
@@ -971,6 +1070,7 @@ async function saveAdminQrData(){
       keys = priority.concat(keys.filter(key => !priority.includes(key)));
     }
     applyOrder(keys);
+    if (dialog.open) queueMicrotask(() => renderSortList());
     if (promote) {
       try {
         localStorage.setItem(storageKey, JSON.stringify(order()));
@@ -1000,10 +1100,8 @@ async function saveAdminQrData(){
     if (dropped && target) {
       // Put the dragged card in the highlighted card's original position.
       const targetFollowsSource = slot.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
-      if (targetFollowsSource) target.after(slot);
-      else target.before(slot);
+      moveCard(slot, target, !targetFollowsSource);
       handle?.focus({ preventScroll: true });
-      save();
     } else {
       status.textContent = '並べ替えを取り消しました。';
     }
@@ -1076,16 +1174,14 @@ async function saveAdminQrData(){
     if (!handle || drag || !['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const slot = handle.closest('.appSlot');
-    const visible = Array.from(grid.children).filter(item => !item.hidden);
+    const visible = visibleSlots();
     const index = visible.indexOf(slot);
     const backwards = ['ArrowUp', 'ArrowLeft', 'Home'].includes(event.key);
     const target = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible[visible.length - 1]
       : visible[index + (backwards ? -1 : 1)];
     if (!target || target === slot) return;
-    if (backwards) grid.insertBefore(slot, target);
-    else target.after(slot);
+    moveCard(slot, target, backwards);
     handle.focus();
-    save();
   });
   window.StepCardSort = { restore };
 })();
