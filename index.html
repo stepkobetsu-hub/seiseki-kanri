@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261130-bright-main-tools -->
+<!-- staff-app-version:20261214-card-drag-drop -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#155aa5">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -301,6 +301,11 @@ textarea{
 .cardDragHandle:hover{background:#e0ecf8}
 .cardDragHandle:focus-visible{outline:3px solid #e3a008;outline-offset:2px}
 .appSlot.isDragging{opacity:.45}
+.appSlot.isDropTarget{
+  outline:3px solid #155aa5;
+  outline-offset:2px;
+  border-radius:12px;
+}
 .cardSortDragging,.cardSortDragging *{cursor:grabbing!important;user-select:none!important}
 .cardSortHint{margin:0 0 12px;color:#52667c;font-size:.85rem;line-height:1.6}
 .cardSortStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -356,7 +361,7 @@ textarea{
       </div>
     </div>
 
-    <p id="cardSortHint" class="cardSortHint">カード右上の「⠿」をドラッグすると順番を変更できます。並び順はこのブラウザーに保存されます。</p>
+    <p id="cardSortHint" class="cardSortHint">カードを移動先のカードまでドラッグして離すと、順番を変更できます。スマホでは右上の「⠿」をつかんでください。並び順はこのブラウザーに保存されます。</p>
     <div class="grid">
       <a data-home-priority="1" class="app featured featured-documents" id="staffDocumentsCard" href="staff_documents.html">
         <div>
@@ -902,7 +907,7 @@ async function saveAdminQrData(){
   const slots = [];
   let storageKey = '';
   let drag = null;
-  let suppressClickUntil = 0;
+  let suppressDragClick = false;
   const status = document.createElement('span');
   status.className = 'cardSortStatus';
   status.setAttribute('role', 'status');
@@ -913,7 +918,6 @@ async function saveAdminQrData(){
     const slot = document.createElement('div');
     slot.className = 'appSlot';
     slot.dataset.cardKey = card.id || card.getAttribute('href');
-    slot.draggable = true;
     card.before(slot);
     slot.append(card);
     const handle = document.createElement('button');
@@ -924,7 +928,6 @@ async function saveAdminQrData(){
     handle.setAttribute('aria-label', title + 'を並べ替える');
     handle.title = 'ドラッグして移動／矢印キーで並べ替え';
     handle.setAttribute('aria-describedby', 'cardSortHint');
-    handle.draggable = false;
     slot.append(handle);
     const syncVisibility = () => { slot.hidden = card.classList.contains('hidden'); };
     syncVisibility();
@@ -975,109 +978,98 @@ async function saveAdminQrData(){
       } catch (error) { /* The main tools still appear first when storage is unavailable. */ }
     }
   }
-  function begin(slot, mode, event) {
-    drag = { slot, mode, original: order(), x: event.clientX, y: event.clientY,
-      startX: event.clientX, startY: event.clientY, pointerId: event.pointerId,
-      started: mode === 'native' };
-    if (drag.started) slot.classList.add('isDragging');
-  }
-  function move(x, y) {
-    if (!drag || !drag.started) return;
-    const target = document.elementFromPoint(x, y)?.closest('.appSlot');
-    if (!target || target.parentElement !== grid || target === drag.slot || target.hidden) return;
-    const rect = target.getBoundingClientRect();
-    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    const before = columns > 1 ? x < rect.left + rect.width / 2 : y < rect.top + rect.height / 2;
-    const source = drag.slot;
-    if (before && target.previousElementSibling !== source) grid.insertBefore(source, target);
-    if (!before && target.nextElementSibling !== source) target.after(source);
-  }
-  function finish(cancelled = false) {
-    if (!drag) return;
-    const current = drag;
-    drag = null;
-    current.slot.classList.remove('isDragging');
-    document.body.classList.remove('cardSortDragging');
-    if (current.mode === 'pointer' && grid.hasPointerCapture(current.pointerId)) {
-      grid.releasePointerCapture(current.pointerId);
-    }
-    if (cancelled) {
-      applyOrder(current.original);
-      status.textContent = '並べ替えを取り消しました。';
-    } else if (current.started && JSON.stringify(current.original) !== JSON.stringify(order())) {
-      save();
-    }
-    if (current.started) suppressClickUntil = Date.now() + 350;
+  function updateDropTarget(x, y) {
+    const slot = document.elementFromPoint(x, y)?.closest('.appSlot');
+    const target = slot?.parentElement === grid && slot !== drag.slot ? slot : null;
+    if (target === drag.target) return;
+    drag.target?.classList.remove('isDropTarget');
+    drag.target = target;
+    target?.classList.add('isDropTarget');
   }
 
-  grid.addEventListener('dragstart', event => {
-    const slot = event.target.closest('.appSlot');
-    if (!slot || event.target.closest('.cardDragHandle') || drag) {
-      event.preventDefault();
-      return;
+  function finish(dropped = false) {
+    if (!drag) return;
+    const { slot, target, pointerId, started, handle } = drag;
+    drag = null;
+    slot.classList.remove('isDragging');
+    target?.classList.remove('isDropTarget');
+    document.body.classList.remove('cardSortDragging');
+    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+    if (!started) return;
+    suppressDragClick = true;
+    if (dropped && target) {
+      // Put the dragged card in the highlighted card's original position.
+      const targetFollowsSource = slot.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (targetFollowsSource) target.after(slot);
+      else target.before(slot);
+      handle?.focus({ preventScroll: true });
+      save();
+    } else {
+      status.textContent = '並べ替えを取り消しました。';
     }
-    begin(slot, 'native', event);
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', slot.dataset.cardKey);
-  });
-  grid.addEventListener('dragover', event => {
-    if (!drag || drag.mode !== 'native') return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    move(event.clientX, event.clientY);
-  });
-  grid.addEventListener('drop', event => {
-    if (!drag || drag.mode !== 'native') return;
-    event.preventDefault();
-    finish();
-  });
-  grid.addEventListener('dragend', () => {
-    if (drag?.mode === 'native') finish();
-  });
+  }
+
+  grid.addEventListener('dragstart', event => event.preventDefault());
   grid.addEventListener('click', event => {
-    if (event.target.closest('.cardDragHandle') || Date.now() < suppressClickUntil) {
+    if (event.target.closest('.cardDragHandle') || (suppressDragClick && event.detail > 0)) {
       event.preventDefault();
       event.stopPropagation();
     }
   }, true);
   grid.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || drag) return;
+    suppressDragClick = false;
+    const slot = event.target.closest('.appSlot');
     const handle = event.target.closest('.cardDragHandle');
-    if (!handle || event.button !== 0 || drag) return;
-    event.preventDefault();
-    handle.focus();
-    begin(handle.closest('.appSlot'), 'pointer', event);
-    grid.setPointerCapture(event.pointerId);
+    const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (!slot || (!handle && (event.pointerType !== 'mouse' || modified))) return;
+    drag = {
+      slot, handle, pointerId: event.pointerId, target: null, started: false,
+      startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY
+    };
   });
+
   document.addEventListener('pointermove', event => {
-    if (!drag || drag.mode !== 'pointer' || drag.pointerId !== event.pointerId) return;
-    event.preventDefault();
+    if (drag?.pointerId !== event.pointerId) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    if (!drag.started && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6) {
+    if (!drag.started) {
+      if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;
       drag.started = true;
+      grid.setPointerCapture(event.pointerId);
       drag.slot.classList.add('isDragging');
       document.body.classList.add('cardSortDragging');
       requestAnimationFrame(autoScroll);
     }
-    move(drag.x, drag.y);
+    event.preventDefault();
+    updateDropTarget(drag.x, drag.y);
   }, { passive: false });
   function autoScroll() {
-    if (!drag || drag.mode !== 'pointer' || !drag.started) return;
+    if (!drag?.started) return;
     const delta = drag.y < 55 ? -12 : drag.y > innerHeight - 55 ? 12 : 0;
     if (delta) {
       window.scrollBy(0, delta);
-      move(drag.x, drag.y);
+      updateDropTarget(drag.x, drag.y);
     }
     requestAnimationFrame(autoScroll);
   }
   document.addEventListener('pointerup', event => {
-    if (drag?.mode === 'pointer' && drag.pointerId === event.pointerId) finish();
+    if (drag?.pointerId !== event.pointerId) return;
+    if (drag.started) updateDropTarget(event.clientX, event.clientY);
+    finish(true);
   });
   document.addEventListener('pointercancel', event => {
-    if (drag?.mode === 'pointer' && drag.pointerId === event.pointerId) finish(true);
+    if (drag?.pointerId === event.pointerId) finish();
   });
+  grid.addEventListener('lostpointercapture', event => {
+    if (event.target === grid && drag?.pointerId === event.pointerId) finish();
+  });
+  window.addEventListener('blur', () => finish());
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && drag) { event.preventDefault(); finish(true); }
+    if (event.key === 'Escape' && drag) {
+      event.preventDefault();
+      finish();
+    }
   });
   grid.addEventListener('keydown', event => {
     const handle = event.target.closest('.cardDragHandle');
