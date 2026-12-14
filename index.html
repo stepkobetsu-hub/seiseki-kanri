@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-pastel-dashboard -->
+<!-- staff-app-version:20261214-card-search -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -452,6 +452,22 @@ textarea{
 }
 .cardSortHint{margin:0;color:var(--muted);font-size:.8rem;line-height:1.6}
 .cardSortControls .cardSortHint{flex-basis:100%}
+.cardSearch{
+  flex:1 1 185px;max-width:265px;margin:0 0 0 auto;
+  display:flex;align-items:center;gap:7px;padding:0 10px;
+  min-height:36px;border:1px solid #dac9e6;border-radius:999px;background:#fff;color:var(--accent-strong);
+}
+.cardSearch:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.cardSearch input{
+  min-width:0;flex:1;padding:6px 0;border:0;background:transparent;color:var(--ink);font-size:.85rem;
+}
+.cardSearch input:focus-visible{outline:0}
+.cardSearch input::placeholder{color:var(--muted)}
+.cardSearchResult{margin:0;flex-basis:100%;font-size:.8rem;color:var(--muted)}
+.appSlot[data-search-hidden],.cardStashList li[hidden]{display:none!important}
+@media(max-width:600px){
+  .cardSearch{flex-basis:100%;max-width:none;margin-inline-start:0}
+}
 .cardSortOpen{
   display:inline-flex;align-items:center;gap:5px;
   min-height:34px;border-color:#e5d5f1;color:var(--accent-strong);background:var(--lavender);font-size:.83rem;
@@ -588,6 +604,11 @@ textarea{
       <button type="button" class="portalBtn cardSortOpen" id="openCardSort" aria-haspopup="dialog"><span aria-hidden="true">⇅</span>カードの並べ替え</button>
       <button type="button" class="portalBtn cardSortOpen" id="openStashList" aria-haspopup="dialog"><span aria-hidden="true">▣</span>しまわれたカード一覧</button>
       <button type="button" class="portalBtn cardSortOpen" id="openHomeQr" aria-haspopup="dialog"><span aria-hidden="true">▦</span>このページのQR</button>
+      <form class="cardSearch" id="cardSearchForm" role="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="cardSearchInput" type="search" aria-label="カードを検索" placeholder="カードを検索" autocomplete="off">
+      </form>
+      <p id="cardSearchResult" class="cardSearchResult" role="status" hidden></p>
       <p id="cardSortHint" class="cardSortHint">カードはドラッグで移動できます。スマホでは右上の「⠿」を使います。</p>
     </div>
     <dialog id="cardSortDialog" class="cardSortDialog" aria-labelledby="cardSortTitle">
@@ -884,6 +905,18 @@ textarea{
         <div>
           <div class="appTitle"><span class="ico" aria-hidden="true">💴</span><span>請求管理</span></div>
           <p class="desc">STEPの請求管理アプリを開きます。</p>
+        </div>
+      </a>
+      <a class="app hidden" id="accountRegistrationCard" data-required-permission="2" href="https://step-kfront.mintcocoajasmine.chatgpt.site/" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">🏦</span><span>口座登録管理</span></div>
+          <p class="desc">Kfrontの口座登録状況を確認・管理します。</p>
+        </div>
+      </a>
+      <a class="app primary hidden" id="officialLineCard" data-required-permission="2" href="https://chat.line.biz/" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">💬</span><span>公式LINE</span></div>
+          <p class="desc">LINE公式アカウントのチャット管理画面を開きます。</p>
         </div>
       </a>
       <a class="app hidden" id="kfrontCard" data-required-permission="2" href="https://sec.kfront.jp/rlroot/CM_0010_Login" target="_blank" rel="noopener noreferrer">
@@ -1262,6 +1295,8 @@ async function saveAdminQrData(){
   const dialog = document.getElementById('cardSortDialog');
   const list = document.getElementById('cardSortList');
   const listStatus = document.getElementById('cardSortListStatus');
+  const searchInput = document.getElementById('cardSearchInput');
+  const searchResult = document.getElementById('cardSearchResult');
   const qrDialog = document.getElementById('cardQrDialog');
   const qrTitle = document.getElementById('cardQrTitle');
   const qrCanvas = document.getElementById('cardQrCanvas');
@@ -1493,6 +1528,39 @@ async function saveAdminQrData(){
   const order = () => Array.from(grid.children).map(slot => slot.dataset.cardKey);
   const visibleSlots = () => Array.from(grid.children).filter(slot => !slot.hidden);
 
+  const normalizeSearch = value => value.normalize('NFKC').toLocaleLowerCase('ja-JP');
+
+  function applyCardSearch() {
+    const terms = normalizeSearch(searchInput.value).trim().split(/\s+/).filter(Boolean);
+    const matches = new Set();
+    let visibleMatches = 0;
+    slots.forEach(slot => {
+      const original = originalAppearance.get(slot).title;
+      const description = slot.querySelector('.desc')?.textContent || '';
+      const text = normalizeSearch([slot.dataset.cardTitle, original, description].join(' '));
+      const matched = terms.every(term => text.includes(term));
+      slot.toggleAttribute('data-search-hidden', !matched);
+      if (matched && isAllowed(slot)) {
+        matches.add(slot.dataset.cardKey);
+        if (!slot.hidden) visibleMatches++;
+      }
+    });
+    let stashedMatches = 0;
+    Array.from(stashList.children).forEach(row => {
+      row.hidden = !matches.has(row.dataset.cardKey);
+      if (!row.hidden) stashedMatches++;
+    });
+    stash.hidden = stashedMatches === 0;
+    stashSummary.textContent = 'しまわれたカード（' + stashedMatches + '）';
+    searchResult.hidden = terms.length === 0;
+    searchResult.textContent = visibleMatches || stashedMatches
+      ? '表示中 ' + visibleMatches + '件 ・ しまわれたカード ' + stashedMatches + '件'
+      : '一致するカードはありません。';
+  }
+
+  searchInput.addEventListener('input', applyCardSearch);
+  document.getElementById('cardSearchForm').addEventListener('submit', event => event.preventDefault());
+
   function isAllowed(slot) {
     return !slot.querySelector('.app').classList.contains('hidden');
   }
@@ -1522,7 +1590,9 @@ async function saveAdminQrData(){
     button.dataset.cardAction = 'を' + button.textContent;
     button.setAttribute('aria-label', slot.dataset.cardTitle + button.dataset.cardAction);
     button.addEventListener('click', () => {
-      const index = hide ? visibleSlots().indexOf(slot) : -1;
+      const listIsOpen = dialog.open;
+      const candidates = () => visibleSlots().filter(card => listIsOpen || !card.hasAttribute('data-search-hidden'));
+      const index = hide ? candidates().indexOf(slot) : -1;
       const dialogRow = button.closest('#cardStashDetailsList li');
       const restoreIndex = dialogRow ? Array.from(stashDetailsList.children).indexOf(dialogRow) : -1;
       if (hide) stashed.add(slot.dataset.cardKey);
@@ -1537,7 +1607,7 @@ async function saveAdminQrData(){
         feedback.textContent = '変更を保存できませんでした。';
       }
       if (hide) {
-        const remaining = visibleSlots();
+        const remaining = candidates();
         const next = remaining[Math.min(index, remaining.length - 1)];
         if (dialog.open) {
           renderSortList(next, 'stash');
@@ -1559,6 +1629,7 @@ async function saveAdminQrData(){
 
   function buildStashRow(slot, compact) {
     const row = document.createElement('li');
+    row.dataset.cardKey = slot.dataset.cardKey;
     const card = slot.querySelector('.app');
     const link = document.createElement('a');
     link.href = card.href;
@@ -1588,11 +1659,10 @@ async function saveAdminQrData(){
   function renderStash() {
     const hiddenSlots = Array.from(grid.children)
       .filter(slot => stashed.has(slot.dataset.cardKey) && isAllowed(slot));
-    stash.hidden = hiddenSlots.length === 0;
-    stashEmpty.hidden = !stash.hidden;
-    stashSummary.textContent = 'しまわれたカード（' + hiddenSlots.length + '）';
+    stashEmpty.hidden = hiddenSlots.length > 0;
     stashList.replaceChildren(...hiddenSlots.map(slot => buildStashRow(slot, true)));
     stashDetailsList.replaceChildren(...hiddenSlots.map(slot => buildStashRow(slot, false)));
+    applyCardSearch();
   }
 
   function moveCard(slot, target, backwards) {
@@ -1674,7 +1744,9 @@ async function saveAdminQrData(){
     }
   }
   function restore(code) {
-    storageKey = prefix + (code || 'default');
+    const nextStorageKey = prefix + (code || 'default');
+    if (storageKey !== nextStorageKey) searchInput.value = '';
+    storageKey = nextStorageKey;
     stashKey = stashPrefix + (code || 'default');
     appearanceKey = 'stepStaffAppCardAppearance:v1:' + (code || 'default');
     const oldTimetableKey = 'timetable.html';
@@ -1852,7 +1924,7 @@ async function saveAdminQrData(){
     event.preventDefault();
     const inList = event.currentTarget === list;
     const slot = inList ? slotByRow.get(handle.closest('li')) : handle.closest('.appSlot');
-    const visible = visibleSlots();
+    const visible = visibleSlots().filter(card => inList || !card.hasAttribute('data-search-hidden'));
     const index = visible.indexOf(slot);
     const backwards = ['ArrowUp', 'ArrowLeft', 'Home'].includes(event.key);
     const target = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible[visible.length - 1]
