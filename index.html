@@ -1269,7 +1269,8 @@ async function saveAdminQrData(){
     const appearanceButton = document.createElement('button');
     appearanceButton.type = 'button';
     appearanceButton.className = 'portalBtn';
-    appearanceButton.textContent = '色・アイコン';
+    appearanceButton.textContent = '外観';
+    appearanceButton.title = '色・アイコンを変更';
     appearanceButton.setAttribute('aria-label', title + 'の色・アイコンを変更');
     appearanceButton.setAttribute('aria-haspopup', 'dialog');
     appearanceButton.addEventListener('click', () => {
