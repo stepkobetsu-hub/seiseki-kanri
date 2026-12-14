@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261214-card-search -->
+<!-- staff-app-version:20261214-dashboard-themes -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,6 +11,14 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="site.webmanifest">
 <title>スタッフ用アプリ</title>
+<script>
+try {
+  const savedTheme = localStorage.getItem('stepStaffAppTheme:v1');
+  if (['cute', 'dark', 'modern', 'natural'].includes(savedTheme)) {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+} catch (error) { /* Use the default theme when storage is unavailable. */ }
+</script>
 <style>
 *{box-sizing:border-box}
 :root{
@@ -554,6 +562,121 @@ textarea{
   .topIllustration{display:none}
   .top h1{font-size:1.62rem}
 }
+
+/* Theme picker and shared overrides for the three alternate palettes. */
+.topActions a{text-decoration:none;display:inline-flex;align-items:center;min-height:32px}
+.themeChoice{
+  display:inline-flex;align-items:center;gap:3px;margin:0;
+  min-height:32px;padding:3px 6px 3px 9px;border:1px solid #e4d6eb;
+  border-radius:999px;background:var(--white);color:var(--accent-strong);
+  font-size:.76rem;font-weight:800;
+}
+.themeChoice select{border:0;padding:2px 3px;background:transparent;color:inherit;font:inherit}
+.themeChoice select option{background:var(--white);color:var(--ink)}
+
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ink:#eef3ff;--muted:#b7c4db;--accent:#9cbbff;--accent-strong:#c1d3ff;
+  --line:#3c4b68;--white:#192438;--lavender:#273957;--rose:#3d304b;--mint:#233e3e;
+  --shadow:0 12px 28px #070d1d69;
+  --theme-bg:radial-gradient(circle at 13% 1%,#243657 0,transparent 31rem),#101725;
+  --hero-bg:linear-gradient(115deg,#24385a,#181f33 62%,#253d44);
+  --field:#151f32;--alt-tile:#1c2a42;--alt-primary:#213840;--alt-icon:#283b59;
+  --alt-primary-icon:#2d4a52;--alt-feature:#1e2d47;--alt-cta:#a7c2ff;--alt-cta-text:#152540;
+  --alt-radius:18px;--alt-pill:8px;
+}
+:root[data-theme="modern"]{
+  --ink:#17273c;--muted:#4d6077;--accent:#245fa7;--accent-strong:#174a87;
+  --line:#cad7e6;--white:#fff;--lavender:#e6efff;--rose:#edf2f7;--mint:#e7f2f7;
+  --shadow:0 7px 20px #2c5c8920;
+  --theme-bg:#f1f5fb;--hero-bg:linear-gradient(110deg,#fff 42%,#e3eefc);
+  --field:#fff;--alt-tile:#fff;--alt-primary:#f1f7ff;--alt-icon:#e4eefc;
+  --alt-primary-icon:#dbeafd;--alt-feature:#fff;--alt-cta:#245fa7;--alt-cta-text:#fff;
+  --alt-radius:11px;--alt-pill:6px;
+}
+:root[data-theme="natural"]{
+  --ink:#343e31;--muted:#535d4b;--accent:#486b4e;--accent-strong:#385541;
+  --line:#d8d9c7;--white:#fffdf5;--lavender:#e6eddd;--rose:#f3e8d6;--mint:#e1eddf;
+  --shadow:0 9px 26px #6c67481c;
+  --theme-bg:radial-gradient(circle at 86% 0%,#edf0dc 0,transparent 29rem),#f5f1e4;
+  --hero-bg:linear-gradient(112deg,#f9f3e4 28%,#e6efde);
+  --field:#fffdf6;--alt-tile:#fffaf0;--alt-primary:#edf3e7;--alt-icon:#eee4ce;
+  --alt-primary-icon:#d9e8d5;--alt-feature:#faf4e5;--alt-cta:#486b4e;--alt-cta-text:#fff;
+  --alt-radius:20px;--alt-pill:999px;
+}
+:root[data-theme]:not([data-theme="cute"]) body{background:var(--theme-bg)}
+:root[data-theme]:not([data-theme="cute"]) :is(.top,.loginCard,.cardSortDialog,.cardSortControls,.cardStash,.card){
+  border-color:var(--line);border-radius:var(--alt-radius);color:var(--ink);box-shadow:var(--shadow);
+}
+:root[data-theme]:not([data-theme="cute"]) :is(.top,.loginCard){background:var(--hero-bg)}
+:root[data-theme]:not([data-theme="cute"]) :is(.cardSortControls,.cardStash,.card){background:var(--white)}
+:root[data-theme]:not([data-theme="cute"]) :is(.portalBtn,.themeChoice,.brandStamp,.cardDragHandle,.cardStashLink){
+  border-color:var(--line);border-radius:var(--alt-pill);color:var(--accent-strong);
+}
+:root[data-theme]:not([data-theme="cute"]) :is(.brandStamp,.cardDragHandle){background:var(--lavender)}
+:root[data-theme]:not([data-theme="cute"]) .brandStamp::before{color:var(--accent)}
+:root[data-theme]:not([data-theme="cute"]) :is(.portalBtn,.cardDragHandle):hover{
+  background:var(--lavender);border-color:var(--accent);
+}
+:root[data-theme]:not([data-theme="cute"]) :is(.cardSearch,.cardAppearanceFields select,.cardAppearanceFields input,#staffCode,#staffPassword){
+  border-color:var(--line);background:var(--field);color:var(--ink);
+}
+:root[data-theme]:not([data-theme="cute"]) .cardSearch input{background:transparent;color:var(--ink)}
+:root[data-theme]:not([data-theme="cute"]) :is(.cardSortOpen,#openHomeQr,#openStashList){border-color:var(--line)}
+:root[data-theme]:not([data-theme="cute"]) :is(.cardSortList li,.cardStashDetailsList li){border-color:var(--line)}
+:root[data-theme]:not([data-theme="cute"]) .cardQuickActions [aria-expanded="true"]{background:var(--lavender)}
+:root[data-theme]:not([data-theme="cute"]) :is(label,.rememberLogin,.desc,.lead){color:var(--muted)}
+:root[data-theme]:not([data-theme="cute"]) .btn{background:var(--alt-cta);color:var(--alt-cta-text)}
+:root[data-theme]:not([data-theme="cute"]) :is(.btn.secondary,.back){background:var(--lavender);color:var(--accent-strong)}
+:root[data-theme]:not([data-theme="cute"]) .app{
+  --tile-surface:var(--alt-tile);--tile-edge:var(--line);--tile-icon:var(--alt-icon);--tile-ink:var(--accent-strong);
+  border-radius:var(--alt-radius);box-shadow:var(--shadow);
+}
+:root[data-theme]:not([data-theme="cute"]) .app.primary{
+  --tile-surface:var(--alt-primary);--tile-icon:var(--alt-primary-icon);
+}
+:root[data-theme]:not([data-theme="cute"]) .app.featured{--tile-surface:var(--alt-feature)}
+:root[data-theme]:not([data-theme="cute"]) :is(.appSlot .ico,.appSlot.isDropTarget){border-radius:var(--alt-radius)}
+:root[data-theme]:not([data-theme="cute"]) .appSlot .ico{border-color:var(--line);box-shadow:none}
+:root[data-theme="dark"] .topNotebook{background:#314969;border-color:#6c85aa;border-left-color:#8aa2d2}
+:root[data-theme="dark"] .topNotebook::before{
+  background:repeating-linear-gradient(180deg,#92a9cf 0 2px,transparent 2px 11px);
+}
+:root[data-theme="dark"] .topNotebook::after{background:#aec8ff;color:#182c4a}
+:root[data-theme="dark"] .topIllustration::before{background:#284a4b;border-color:#547b81}
+:root[data-theme="dark"] .topSparkle{color:#b7cafe}
+:root[data-theme="dark"] #homePage .app[data-custom-color]{
+  background:color-mix(in srgb,var(--card-custom-bg) 26%,#182238);
+  border-color:color-mix(in srgb,var(--card-custom-border) 42%,#34405a);
+  color:var(--ink);
+}
+:root[data-theme="dark"] #homePage .app[data-custom-color] .ico{background:#131f3b70}
+:root[data-theme="dark"] #homePage .app[data-custom-color] .desc{color:var(--muted)}
+:root[data-theme="dark"] .cardSortDialog::backdrop{background:#080d19c4}
+:root[data-theme="modern"] .top{border-left:5px solid var(--accent)}
+:root[data-theme="modern"] .app.featured{border-left:4px solid #84addc}
+:root[data-theme="modern"] .topNotebook{
+  transform:none;border-radius:5px;background:#fafdff;border-color:#9ab4d4;border-left-color:#588dce;
+}
+:root[data-theme="modern"] .topIllustration::before{transform:none;border-radius:5px;background:#d4e4fa;border-color:#9ab4d4}
+:root[data-theme="modern"] .topNotebook::before{
+  background:repeating-linear-gradient(180deg,#bbd1e9 0 2px,transparent 2px 11px);
+}
+:root[data-theme="modern"] .topNotebook::after{border-radius:4px;background:#d7e7fb;color:#235794}
+:root[data-theme="modern"] .topSparkle{visibility:hidden}
+:root[data-theme="natural"] .topNotebook{
+  inset:4px 49px 5px 53px;transform:rotate(-26deg);
+  border:1px solid #aabc9c;border-radius:85% 12% 80% 16%;background:#c8dcbc;box-shadow:none;
+}
+:root[data-theme="natural"] .topIllustration::before{
+  inset:16px 91px 4px 26px;transform:rotate(-92deg);
+  border-color:#b3bd8c;border-radius:85% 12% 80% 16%;background:#d9dfad;
+}
+:root[data-theme="natural"] .topNotebook::before{
+  top:8px;left:48%;width:2px;height:70%;transform:rotate(25deg);background:#799571;
+}
+:root[data-theme="natural"] .topNotebook::after{content:none}
+:root[data-theme="natural"] .topSparkle{color:#85976d}
 @media(prefers-reduced-motion:reduce){
   .app{transition:none}
   .app:hover{transform:none}
@@ -591,7 +714,15 @@ textarea{
       </div>
       <div class="topActions">
         <button class="portalBtn" type="button" onclick="staffLogout()">ログアウト</button>
-        <button class="portalBtn" type="button" onclick="backToTeacherPortal()">講師ポータルへ</button>
+        <a class="portalBtn" href="https://stepkobetsu-hub.github.io/teacher-portal/">講師ポータルへ</a>
+        <label class="themeChoice">テーマ
+          <select id="staffTheme" aria-label="テーマ">
+            <option value="cute">かわいい</option>
+            <option value="dark">ダーク</option>
+            <option value="modern">モダン</option>
+            <option value="natural">ナチュラル</option>
+          </select>
+        </label>
       </div>
       <div class="topIllustration" aria-hidden="true">
         <span class="topSparkle">✦</span>
@@ -913,7 +1044,7 @@ textarea{
           <p class="desc">Kfrontの口座登録状況を確認・管理します。</p>
         </div>
       </a>
-      <a class="app primary hidden" id="officialLineCard" data-required-permission="2" href="https://chat.line.biz/" target="_blank" rel="noopener noreferrer">
+      <a class="app primary hidden" id="officialLineCard" data-required-permission="2" href="https://chat.line.biz/U4ec286ef731d320a710bfa6cc796b713" target="_blank" rel="noopener noreferrer">
         <div>
           <div class="appTitle"><span class="ico" aria-hidden="true">💬</span><span>公式LINE</span></div>
           <p class="desc">LINE公式アカウントのチャット管理画面を開きます。</p>
@@ -1185,14 +1316,6 @@ async function staffLogout(){
   setLoginMsg('');
 }
 
-function backToTeacherPortal(){
-  if (document.referrer && !document.referrer.includes(location.host + location.pathname)) {
-    history.back();
-    return;
-  }
-  location.href = 'https://stepkobetsu-hub.github.io/';
-}
-
 function showAdminQr(){
   document.getElementById('homePage').classList.add('hidden');
   document.getElementById('adminQrPage').classList.remove('hidden');
@@ -1296,6 +1419,9 @@ async function saveAdminQrData(){
   const list = document.getElementById('cardSortList');
   const listStatus = document.getElementById('cardSortListStatus');
   const searchInput = document.getElementById('cardSearchInput');
+  const themeSelect = document.getElementById('staffTheme');
+  const themeColors = { cute: '#f5eaff', dark: '#101725', modern: '#f1f5fb', natural: '#f5f1e4' };
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
   const searchResult = document.getElementById('cardSearchResult');
   const qrDialog = document.getElementById('cardQrDialog');
   const qrTitle = document.getElementById('cardQrTitle');
@@ -1355,6 +1481,18 @@ async function saveAdminQrData(){
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   grid.before(status);
+
+  themeSelect.value = document.documentElement.dataset.theme || 'cute';
+  themeMeta.content = themeColors[themeSelect.value];
+  themeSelect.addEventListener('change', () => {
+    const theme = themeSelect.value;
+    document.documentElement.dataset.theme = theme;
+    themeMeta.content = themeColors[theme];
+    try {
+      localStorage.setItem('stepStaffAppTheme:v1', theme);
+    } catch (error) { /* Keep the theme for the current visit. */ }
+    renderStash();
+  });
 
   document.getElementById('openHomeQr').addEventListener('click', () => {
     openQr('スタッフ用アプリ', new URL('./', location.href).href);
