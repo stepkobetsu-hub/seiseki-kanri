@@ -43,9 +43,15 @@ export function cleanDocument(p){
  uuid(p.id);uuid(p.current_file_id);
  const text=(v,n)=>{if(typeof v!=='string'||v.trim().length>n)throw new AppError(400,'入力内容の長さを確認してください。');return v.trim();};
  const title=text(p.title,150),description=text(p.description,2000);
+ let fileFields={};
+ if(Object.hasOwn(p,'file_ids')){
+  if(!Array.isArray(p.file_ids)||p.file_ids.length<1||p.file_ids.length>20||p.file_ids[0]!==p.current_file_id||new Set(p.file_ids).size!==p.file_ids.length)throw new AppError(400,'添付ファイルは1〜20点までです。');
+  fileFields.file_ids=p.file_ids.map(uuid);
+ }
+ if(Object.hasOwn(p,'search_reading'))fileFields.search_reading=text(p.search_reading,500);
  if(!title||!CATEGORIES.includes(p.category)||!['共通','神領校','大手町校'].includes(p.campus)||!(/^(20\d{2}年度|通年)$/.test(p.academic_year)))throw new AppError(400,'資料名・分類・校舎・年度を確認してください。');
  if(!Array.isArray(p.grades)||p.grades.length>GRADES.length||p.grades.some(g=>!GRADES.includes(g))||typeof p.archived!=='boolean'||typeof p.pinned!=='boolean')throw new AppError(400,'対象学年と表示設定を確認してください。');
- return {id:p.id,title,category:p.category,campus:p.campus,academic_year:p.academic_year,grades:[...new Set(p.grades)].sort(),description,archived:p.archived,pinned:p.pinned,current_file_id:p.current_file_id};
+ return {id:p.id,title,category:p.category,campus:p.campus,academic_year:p.academic_year,grades:[...new Set(p.grades)].sort(),description,archived:p.archived,pinned:p.pinned,current_file_id:p.current_file_id,...fileFields};
 }
 export async function uploadDocument(form,actor,deps){
  requireActor(actor,true);const documentId=uuid(form.get('documentId')),fileId=uuid(form.get('fileId')),file=form.get('file');
