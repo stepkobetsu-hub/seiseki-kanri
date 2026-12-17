@@ -33,7 +33,7 @@ function validFile(bytes,ext){
  }
  return false;
 }
-export const CATEGORIES=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'];
+export const CATEGORIES=['季節講習','模試','学習資料','進路資料','教室案内','申込書・届出','講師','その他'];
 export const GRADES=['小学生','中1','中2','中3','高校生','保護者','講師'];
 export class AppError extends Error{constructor(status,message){super(message);this.status=status;}}
 export function uuid(x){if(typeof x!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))throw new AppError(400,'資料IDを確認してください。');return x;}
