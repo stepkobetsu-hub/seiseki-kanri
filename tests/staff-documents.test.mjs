@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {documentAction,uploadDocument,cleanDocument,requireActor,MAX_BYTES} from '../supabase/functions/staff-documents-v1/core.mjs';
+import {documentAction,uploadDocument,cleanDocument,requireActor,MAX_BYTES,permanentDelete} from '../supabase/functions/staff-documents-v1/core.mjs';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const id='00000000-0000-4000-a000-000000000001',fileId='00000000-0000-4000-a000-000000000002',mutationId='00000000-0000-4000-a000-000000000003';
 const doc={id,title:'冬休み講習案内',category:'季節講習',campus:'神領校',academic_year:'2026年度',grades:['中1'],description:'料金と申込',archived:false,pinned:true,current_file_id:fileId};
@@ -86,4 +86,22 @@ test('multiple attachment IDs and reading validated, old save remains compatible
  const next={...doc,file_ids:[fileId,mutationId],search_reading:'ふゆやすみ'};
  assert.deepEqual(cleanDocument(next).file_ids,[fileId,mutationId]);assert.equal(cleanDocument(next).search_reading,'ふゆやすみ');
  for(const change of [{file_ids:[]},{file_ids:[fileId,fileId]},{file_ids:[mutationId,fileId]},{file_ids:[fileId,'not-uuid']},{file_ids:Array(21).fill(fileId)},{search_reading:'a'.repeat(501)}])assert.throws(()=>cleanDocument({...doc,...change}));
+});
+
+test('permanent deletion requires level 4, explicit confirmed request and correct revision',async()=>{
+ const req={action:'delete',id,revision:3,confirm:true},calls=[];
+ const deps={deleteDocument:async(...args)=>{calls.push(args);return {success:true};}};
+ for(const level of [1,2,3])await assert.rejects(documentAction(req,{code:'test',level},deps),e=>e.status===403);
+ for(const p of [{...req,confirm:false},{...req,revision:0},{...req,id:'bad'}])await assert.rejects(documentAction(p,{code:'admin',level:4},deps),e=>e.status===400);
+ assert.deepEqual(calls,[]);assert.equal((await documentAction(req,{code:'admin',level:4},deps)).success,true);
+ assert.deepEqual(calls,[[id,3]]);
+});
+test('physical deletion only touches that document and finalizes only after all storage batches',async()=>{
+ const paths=Array.from({length:201},(_,i)=>id+'/fixture-'+i+'.pdf'),calls=[];
+ const deps={begin:async()=>({paths,finished:false}),remove:async batch=>calls.push(batch),finish:async d=>{calls.push(d);return {success:true};}};
+ assert.equal((await permanentDelete(id,3,deps)).success,true);
+ assert.deepEqual(calls.slice(0,-1).map(x=>x.length),[100,100,1]);assert.equal(calls.at(-1),id);
+ calls.length=0;await assert.rejects(permanentDelete(id,3,{...deps,begin:async()=>({paths:[mutationId+'/other.pdf']})}));assert.deepEqual(calls,[]);
+ calls.length=0;await assert.rejects(permanentDelete(id,3,{...deps,remove:async()=>{throw new Error('storage unavailable');}}));assert.deepEqual(calls,[]);
+ assert.deepEqual(await permanentDelete(id,3,{...deps,begin:async()=>({finished:true})}),{success:true});assert.deepEqual(calls,[]);
 });
