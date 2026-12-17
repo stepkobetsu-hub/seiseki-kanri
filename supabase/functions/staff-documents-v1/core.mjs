@@ -1,5 +1,39 @@
 export const MAX_BYTES=20*1024*1024;
-export const CATEGORIES=['季節講習','模試','進路資料','教室案内','申込書・届出','その他'];
+export const FILE_TYPES=Object.freeze({"pdf":"application/pdf","xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","xls":"application/vnd.ms-excel","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","doc":"application/msword","pptx":"application/vnd.openxmlformats-officedocument.presentationml.presentation","ppt":"application/vnd.ms-powerpoint","csv":"text/csv"});
+const OFFICE_PARTS={xlsx:'xl/workbook.xml',docx:'word/document.xml',pptx:'ppt/presentation.xml'};
+const FILE_LIMIT_MESSAGE='ファイルは1点20MBまでです。';
+function fileExt(name){return String(name||'').match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase()||'';}
+function hasPrefix(bytes,prefix){return prefix.every((byte,i)=>bytes[i]===byte);}
+// Inspect the ZIP central directory without decompressing user files.
+function officeZip(bytes,ext){
+ if(bytes.length<22||!hasPrefix(bytes,[0x50,0x4b,3,4]))return false;
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),dec=new TextDecoder();
+ let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){
+  if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length){end=i;break;}
+ }
+ if(end<0||v.getUint16(end+4,true)||v.getUint16(end+6,true)||v.getUint16(end+8,true)!==v.getUint16(end+10,true))return false;
+ const count=v.getUint16(end+10,true),offset=v.getUint32(end+16,true),limit=offset+v.getUint32(end+12,true);
+ if(!count||limit!==end)return false;
+ const names=new Set();let i=offset;
+ for(let j=0;j<count;j++){
+  if(i+46>limit||v.getUint32(i,true)!==0x02014b50||(v.getUint16(i+8,true)&1))return false;
+  const len=v.getUint16(i+28,true),next=i+46+len+v.getUint16(i+30,true)+v.getUint16(i+32,true),local=v.getUint32(i+42,true);
+  if(next>limit||local+30>offset||v.getUint32(local,true)!==0x04034b50)return false;
+  names.add(dec.decode(bytes.subarray(i+46,i+46+len)));i=next;
+ }
+ return i===limit&&names.has('[Content_Types].xml')&&names.has(OFFICE_PARTS[ext]);
+}
+function validFile(bytes,ext){
+ if(ext==='pdf')return hasPrefix(bytes,[37,80,68,70,45]);
+ if(Object.hasOwn(OFFICE_PARTS,ext))return officeZip(bytes,ext);
+ if(['xls','doc','ppt'].includes(ext))return bytes.length>=512&&hasPrefix(bytes,[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]);
+ if(ext==='csv'){
+  if(hasPrefix(bytes,[0xff,0xfe])||hasPrefix(bytes,[0xfe,0xff]))return bytes.length%2===0&&bytes.length>2;
+  return !bytes.some(b=>b===0||b<9||(b>13&&b<32));
+ }
+ return false;
+}
+export const CATEGORIES=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'];
 export const GRADES=['小学生','中1','中2','中3','高校生','保護者','講師'];
 export class AppError extends Error{constructor(status,message){super(message);this.status=status;}}
 export function uuid(x){if(typeof x!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x))throw new AppError(400,'資料IDを確認してください。');return x;}
@@ -15,16 +49,18 @@ export function cleanDocument(p){
 }
 export async function uploadDocument(form,actor,deps){
  requireActor(actor,true);const documentId=uuid(form.get('documentId')),fileId=uuid(form.get('fileId')),file=form.get('file');
- if(!file||typeof file.arrayBuffer!=='function'||!file.size||file.size>MAX_BYTES)throw new AppError(413,'PDFは1点20MBまでです。');
- if(!/\.pdf$/i.test(file.name))throw new AppError(400,'PDFファイルを選択してください。');
+ if(!file||typeof file.arrayBuffer!=='function'||!file.size||file.size>MAX_BYTES)throw new AppError(413,FILE_LIMIT_MESSAGE);
+ const ext=fileExt(file.name),mime=Object.hasOwn(FILE_TYPES,ext)?FILE_TYPES[ext]:null;
+ if(!mime)throw new AppError(400,'PDF・Excel・Word・PowerPoint・CSVファイルを選択してください。');
  const bytes=new Uint8Array(await file.arrayBuffer());
- if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw new AppError(400,'PDFの形式を確認してください。');
+ if(!bytes.length||bytes.length>MAX_BYTES)throw new AppError(413,FILE_LIMIT_MESSAGE);
+ if(!validFile(bytes,ext))throw new AppError(400,'ファイルの内容と拡張子が一致しているか確認してください。');
  const hash=await digest(bytes),old=await deps.file(fileId);
- if(old){if(old.document_id!==documentId||old.sha256!==hash||old.uploaded_by!==actor.code)throw new AppError(409,'別のファイルが登録されています。もう一度選択してください。');return {success:true,file:old};}
- const row={id:fileId,document_id:documentId,name:file.name.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200),size:bytes.length,sha256:hash,path:documentId+'/'+fileId+'.pdf',uploaded_by:actor.code};
- await deps.put(row.path,bytes,hash);await deps.insertFile(row);
+ if(old){if(old.document_id!==documentId||old.sha256!==hash||old.uploaded_by!==actor.code||!old.path.endsWith('.'+ext))throw new AppError(409,'別のファイルが登録されています。もう一度選択してください。');return {success:true,file:old};}
+ const row={id:fileId,document_id:documentId,name:file.name.replace(/[\x00-\x1f\x7f]/g,'').replace(/\.[^.]+$/,'').slice(0,199-ext.length)+'.'+ext,size:bytes.length,sha256:hash,path:documentId+'/'+fileId+'.'+ext,uploaded_by:actor.code};
+ await deps.put(row.path,bytes,hash,mime);await deps.insertFile(row);
  const saved=await deps.file(fileId);
- if(!saved||saved.document_id!==documentId||saved.sha256!==hash||saved.uploaded_by!==actor.code)throw new AppError(409,'ファイルの保存内容が競合しました。');
+ if(!saved||saved.document_id!==documentId||saved.sha256!==hash||saved.uploaded_by!==actor.code||saved.path!==row.path)throw new AppError(409,'ファイルの保存内容が競合しました。');
  return {success:true,file:saved};
 }
 export async function documentAction(p,actor,deps){
