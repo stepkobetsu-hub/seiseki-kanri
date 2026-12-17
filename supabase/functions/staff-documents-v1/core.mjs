@@ -69,6 +69,14 @@ export async function uploadDocument(form,actor,deps){
  if(!saved||saved.document_id!==documentId||saved.sha256!==hash||saved.uploaded_by!==actor.code||saved.path!==row.path)throw new AppError(409,'ファイルの保存内容が競合しました。');
  return {success:true,file:saved};
 }
+// The protected database marker persists across retries until all storage objects are gone.
+export async function permanentDelete(id,revision,deps){
+ const result=await deps.begin(id,revision);
+ if(result.finished)return {success:true};
+ if(!Array.isArray(result.paths)||result.paths.some(p=>typeof p!=='string'||!p.startsWith(id+'/')))throw new Error('Unexpected deletion path');
+ for(let i=0;i<result.paths.length;i+=100)await deps.remove(result.paths.slice(i,i+100));
+ return deps.finish(id);
+}
 export async function documentAction(p,actor,deps){
  requireActor(actor);
  if(p.action==='list')return {success:true,actor,documents:await deps.list()};
@@ -78,6 +86,12 @@ export async function documentAction(p,actor,deps){
   if(!await deps.isLinked(id,fileId))throw new AppError(404,'資料が見つかりません。');
   const f=await deps.file(fileId);if(!f||f.document_id!==id)throw new AppError(404,'資料が見つかりません。');
   return {success:true,url:await deps.sign(f.path),name:f.name};
+ }
+ if(p.action==='delete'){
+  if(actor.level!==4)throw new AppError(403,'完全削除は権限4の管理者のみ実行できます。');
+  const id=uuid(p.id);
+  if(p.confirm!==true||!Number.isInteger(p.revision)||p.revision<1)throw new AppError(400,'完全削除の確認と版番号が必要です。');
+  return deps.deleteDocument(id,p.revision);
  }
  if(p.action==='save'){
   requireActor(actor,true);const doc=cleanDocument(p.document);uuid(p.mutationId);
