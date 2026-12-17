@@ -21,7 +21,7 @@ test('save passes a stable content hash for atomic replay and optimistic concurr
  await documentAction({action:'save',document:doc,revision:1,mutationId},actor,deps);
  assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0][1],1);assert.equal(calls[0][2],actor.code);assert.match(calls[0][4],/^[0-9a-f]{64}$/);
 });
-test('only PDFs linked to a saved document can be opened, including old versions',async()=>{
+test('only files linked to a saved document can be opened, including old versions',async()=>{
  let signed=false;const deps={isLinked:async()=>false,sign:async()=>{signed=true;}};
  await assert.rejects(documentAction({action:'open',id,fileId},actor,deps),e=>e.status===404);assert.equal(signed,false);
  const result=await documentAction({action:'open',id,fileId},actor,{isLinked:async()=>true,file:async()=>({document_id:id,path:'old.pdf',name:'旧版.pdf'}),sign:async path=>'signed:'+path});assert.equal(result.url,'signed:old.pdf');
@@ -40,4 +40,43 @@ test('upload validates bytes and size, retries idempotently, rejects changed con
  await assert.rejects(uploadDocument(huge,actor,deps),e=>e.status===413);
  await assert.rejects(uploadDocument(form(),{code:'reader',level:2},deps),e=>e.status===403);
  await assert.rejects(uploadDocument(form(),{code:'other',level:3},deps),e=>e.status===409);
+});
+
+function officeZip(part){
+ const local=[],central=[];let offset=0;
+ for(const name of ['[Content_Types].xml',part]){
+  const n=Buffer.from(name),l=Buffer.alloc(30),c=Buffer.alloc(46);
+  l.writeUInt32LE(0x04034b50);l.writeUInt16LE(20,4);l.writeUInt16LE(n.length,26);
+  c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
+  local.push(l,n);central.push(c,n);offset+=l.length+n.length;
+ }
+ const dir=Buffer.concat(central),end=Buffer.alloc(22);
+ end.writeUInt32LE(0x06054b50);end.writeUInt16LE(2,8);end.writeUInt16LE(2,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16);
+ return Buffer.concat([...local,dir,end]);
+}
+test('multi-format uploads preserve extension and correct storage content type',async()=>{
+ const ole=Buffer.alloc(512);Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]).copy(ole);
+ const cases=[
+  ['一覧.XLSX',officeZip('xl/workbook.xml'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['文書.docx',officeZip('word/document.xml'),'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['説明.pptx',officeZip('ppt/presentation.xml'),'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  ['一覧.xls',ole,'application/vnd.ms-excel'],['文書.doc',ole,'application/msword'],['説明.ppt',ole,'application/vnd.ms-powerpoint'],
+  ['表.csv',Buffer.from('名前,点数\n生徒,100\n'),'text/csv']
+ ];
+ for(const [name,bytes,mime] of cases){
+  let row,stored;const deps={file:async()=>row,put:async(...args)=>{stored=args;},insertFile:async r=>{row=r;}};
+  const ext=name.split('.').at(-1).toLowerCase();
+  const result=await uploadDocument(form(new File([bytes],name,{type:'application/octet-stream'})),actor,deps);
+  assert.equal(result.file.name,name.slice(0,-ext.length)+ext);assert.equal(result.file.path,id+'/'+fileId+'.'+ext);assert.equal(stored[3],mime);assert.deepEqual(Buffer.from(stored[1]),bytes);
+  await uploadDocument(form(new File([bytes],name)),actor,deps);
+ }
+});
+test('rejects unsupported files, corrupted Office containers and renamed wrong Office type',async()=>{
+ for(const file of [new File(['test'],'file.exe'),new File(['test'],'file.docx'),new File([officeZip('xl/workbook.xml')],'file.docx'),new File([officeZip('xl/workbook.xml').subarray(0,40)],'broken.xlsx'),new File(['not ole'],'file.xls'),new File([Uint8Array.of(0,1)],'file.csv')]){
+  await assert.rejects(uploadDocument(form(file),actor,{}),e=>e.status===400);
+ }
+});
+test('Office file history uses original path and filename',async()=>{
+ const result=await documentAction({action:'open',id,fileId},actor,{isLinked:async()=>true,file:async()=>({document_id:id,path:id+'/'+fileId+'.xlsx',name:'旧版.xlsx'}),sign:async path=>'signed:'+path});
+ assert.equal(result.name,'旧版.xlsx');assert.match(result.url,/\.xlsx$/);
 });
