@@ -7,7 +7,7 @@ const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers={apikey:key,Authorization:'Bearer '+key};
 async function pg(path:string,init:RequestInit={}){
  const r=await fetch(root+'/rest/v1/'+path,{...init,headers:{...headers,'Content-Type':'application/json',...(init.headers||{})},signal:AbortSignal.timeout(20000)});
- if(!r.ok){const v=await r.json().catch(()=>({}));const msg=String(v.message||'');if(/REVISION_CONFLICT|MUTATION_CONFLICT/.test(msg))throw new AppError(409,'別の変更が保存されています。「一覧を更新」してから編集し直してください。');if(/FILE_REQUIRED|FILE_FORBIDDEN/.test(msg))throw new AppError(400,'資料のファイルを選択して保存してください。');throw new Error('Database request failed');}
+ if(!r.ok){const v=await r.json().catch(()=>({}));const msg=String(v.message||'');if(/REVISION_CONFLICT|MUTATION_CONFLICT/.test(msg))throw new AppError(409,'別の変更が保存されています。「一覧を更新」してから編集し直してください。');if(/FILE_REQUIRED|FILE_FORBIDDEN|INVALID_READING/.test(msg))throw new AppError(400,'資料のファイルを選択して保存してください。');throw new Error('Database request failed');}
  const body=await r.text();return body?JSON.parse(body):null;
 }
 async function actor(token:unknown){
@@ -16,6 +16,15 @@ async function actor(token:unknown){
  const v=await r.json().catch(()=>({}));if(!r.ok||!v.success)throw new AppError(r.status===403?403:r.status>=500?503:401,v.error||'ログインを確認できませんでした。');
  const a={code:String(v.code||''),level:Number(v.permissionLevel)};
  if(!a.code||![1,2,3,4].includes(a.level))throw new AppError(403,'スタッフ権限を確認してください。');return a;
+}
+// Only return metadata for attachments linked to the requested saved revisions.
+async function attachFiles(rows:any[],legacyKey:string){
+ const ids=[...new Set(rows.flatMap(r=>r.file_ids||[r[legacyKey]]))].map(uuid),map=new Map();
+ for(let i=0;i<ids.length;i+=100){
+  const files=await pg('staff_document_files?select=id,name,size,document_id&id=in.('+ids.slice(i,i+100).join(',')+')');
+  for(const f of files)map.set(f.id,f);
+ }
+ return rows.map(r=>({...r,files:(r.file_ids||[r[legacyKey]]).map((id:string)=>map.get(id)).filter((f:any)=>f&&f.document_id===(r.document_id||r.id)).map(({id,name,size}:any)=>({id,name,size}))}));
 }
 const deps={
  file:async(id:string)=>(await pg('staff_document_files?id=eq.'+uuid(id)+'&limit=1'))[0],
@@ -28,10 +37,10 @@ const deps={
   if(!old.ok||await digest(new Uint8Array(await old.arrayBuffer()))!==hash)throw new AppError(409,'別のファイルが保存されています。ファイルを選択し直してください。');
  },
  list:async()=>{
-  const all:unknown[]=[];for(let offset=0;;offset+=500){const page=await pg('staff_documents?select=*,file:staff_document_files!current_file_id(name,size)&order=pinned.desc,updated_at.desc,id&limit=500&offset='+offset);all.push(...page);if(page.length<500)return all;}
+  const all:any[]=[];for(let offset=0;;offset+=500){const page=await pg('staff_documents?select=*,file:staff_document_files!current_file_id(name,size)&order=pinned.desc,updated_at.desc,id&limit=500&offset='+offset);all.push(...page);if(page.length<500)return attachFiles(all,'current_file_id');}
  },
- history:async(id:string)=>pg('staff_document_versions?document_id=eq.'+id+'&select=revision,metadata,file_id,created_at,file:staff_document_files!file_id(name,size)&order=revision.desc'),
- isLinked:async(id:string,fileId:string)=>(await pg('staff_document_versions?document_id=eq.'+id+'&file_id=eq.'+fileId+'&select=revision&limit=1')).length>0,
+ history:async(id:string)=>attachFiles(await pg('staff_document_versions?document_id=eq.'+id+'&select=document_id,revision,metadata,file_id,file_ids,created_at,file:staff_document_files!file_id(name,size)&order=revision.desc'),'file_id'),
+ isLinked:async(id:string,fileId:string)=>(await pg('staff_document_versions?document_id=eq.'+id+'&file_ids=cs.'+encodeURIComponent('{'+fileId+'}')+'&select=revision&limit=1')).length>0,
  sign:async(path:string)=>{
   const r=await fetch(root+'/storage/v1/object/sign/'+BUCKET+'/'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:300}),signal:AbortSignal.timeout(15000)});
   const v=await r.json();if(!r.ok||typeof v.signedURL!=='string'||!v.signedURL.startsWith('/object/sign/'+BUCKET+'/'))throw new Error('File open failed');return root+'/storage/v1'+v.signedURL;
