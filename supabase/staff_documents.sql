@@ -35,7 +35,7 @@ alter table public.staff_document_imports enable row level security;
 revoke all on public.staff_document_files,public.staff_documents,public.staff_document_versions,public.staff_document_imports from public,anon,authenticated;
 grant all on public.staff_document_files,public.staff_documents,public.staff_document_versions,public.staff_document_imports to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
- values('step-staff-documents','step-staff-documents',false,20971520,array['application/pdf']);
+ values('step-staff-documents','step-staff-documents',false,20971520,array['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','application/vnd.openxmlformats-officedocument.presentationml.presentation','application/vnd.ms-powerpoint','text/csv']);
 create policy staff_documents_private_only on storage.objects as restrictive for all to anon,authenticated
  using(bucket_id <> 'step-staff-documents') with check(bucket_id <> 'step-staff-documents');
 
