@@ -80,3 +80,10 @@ test('Office file history uses original path and filename',async()=>{
  const result=await documentAction({action:'open',id,fileId},actor,{isLinked:async()=>true,file:async()=>({document_id:id,path:id+'/'+fileId+'.xlsx',name:'旧版.xlsx'}),sign:async path=>'signed:'+path});
  assert.equal(result.name,'旧版.xlsx');assert.match(result.url,/\.xlsx$/);
 });
+
+test('multiple attachment IDs and reading validated, old save remains compatible',()=>{
+ assert.deepEqual(cleanDocument(doc),doc);
+ const next={...doc,file_ids:[fileId,mutationId],search_reading:'ふゆやすみ'};
+ assert.deepEqual(cleanDocument(next).file_ids,[fileId,mutationId]);assert.equal(cleanDocument(next).search_reading,'ふゆやすみ');
+ for(const change of [{file_ids:[]},{file_ids:[fileId,fileId]},{file_ids:[mutationId,fileId]},{file_ids:[fileId,'not-uuid']},{file_ids:Array(21).fill(fileId)},{search_reading:'a'.repeat(501)}])assert.throws(()=>cleanDocument({...doc,...change}));
+});
