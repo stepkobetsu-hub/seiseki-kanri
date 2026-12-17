@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CARD_COLORS,sanitizeAppearance,mergeOrder,moveTo,moveBy} from '../assets/js/staff-documents-layout.mjs';
+test('valid appearance and invalid data fallback',()=>{assert.deepEqual(sanitizeAppearance({name:'  新しい名前  ',color:'pink'}),{name:'新しい名前',color:'pink'});assert.deepEqual(sanitizeAppearance({name:1,color:'garbage'}),{name:'',color:''});assert.equal(sanitizeAppearance({name:'a'.repeat(151)}).name.length,150);assert.equal(Object.keys(CARD_COLORS).length,9);});
+test('order handles new/deleted docs and duplicate stored entries',()=>{assert.deepEqual(mergeOrder(['c','a','c','deleted'],['a','b','c','d']),['c','a','b','d']);assert.deepEqual(mergeOrder([],['a','b']),['a','b']);});
+test('drag and button reorder preserve IDs, edges and input',()=>{const original=['a','b','c','d'];assert.deepEqual(moveTo(original,'a','c'),['b','c','a','d']);assert.deepEqual(moveTo(original,'d','b'),['a','d','b','c']);assert.deepEqual(moveBy(original,'c',-1),['a','c','b','d']);assert.deepEqual(moveBy(original,'d',-99),['d','a','b','c']);assert.deepEqual(moveBy(original,'a',-1),original);assert.deepEqual(original,['a','b','c','d']);});
