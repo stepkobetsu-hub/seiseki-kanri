@@ -130,13 +130,13 @@ function card(d){
  if(d.pinned)tags.append(node('span','★','tag gold'));if(d.archived)tags.append(node('span','アーカイブ','tag past'));
  for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag '+(t==='大手町校'?'otemachi':t==='神領校'?'jinryo':'')));
  const controls=node('span','','cardcontrols');controls.append(dragHandle(d),appearanceButton(d));tags.append(controls);a.append(tags,node('h3',displayTitle(d)));a.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
- if(d.deleting){a.append(node('p','完全削除の処理中です。','deletepending'));if(actor.level===4)a.append(deleteButton(d));return a;}
+ if(d.deleting){a.append(node('p','完全削除の処理中です。','deletepending'));if(actor.level===4&&d.archived)a.append(deleteButton(d));return a;}
  if(d.description)a.append(node('p',d.description,'description clamp2'));
  a.append(node('div',f.length+'件の添付 ／ '+[...new Set(f.map(fileLabel))].join('・')+' ／ 第'+d.revision+'版','metadata'));
  const actions=node('div','','actions');actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null),button('しまう',()=>setFolded(d,true),'button small'));a.append(actions);
  const edits=node('div','','editactions');edits.append(button('変更履歴',()=>history(d),'textbutton'));
  if(actor.level>=3)edits.append(button('編集',()=>edit(d),'textbutton'),button(d.archived?'復元':'アーカイブ保存',()=>archive(d),'textbutton'));
- if(actor.level===4)edits.append(deleteButton(d));a.append(edits);return a;
+ if(actor.level===4&&d.archived)edits.append(deleteButton(d));a.append(edits);return a;
 }
 function tinyCard(d){
  const a=node('article','','tinycard'+(d.archived?' archived':''));
@@ -156,7 +156,7 @@ function clean(d){const file_ids=filesOf(d).map(f=>f.id);return {id:d.id,title:d
 async function details(d,fileId=null){
  if(d.deleting){$('status').className='error';$('status').textContent='この資料は完全削除の処理中です。';return;}
  $('detailHeading').textContent=d.title;$('detailMeta').textContent=[d.category,d.campus,d.academic_year,'第'+d.revision+'版',d.archived?'アーカイブ':''].filter(Boolean).join(' ／ ');
- $('detailDescription').textContent=d.description||'';$('detailFiles').replaceChildren();$('detailActions').replaceChildren(copyButton(d,null,'資料リンクをコピー'),button('変更履歴',()=>{$('detailDialog').close();history(d);},'button small'));if(actor.level>=3)$('detailActions').append(button('編集',()=>{$('detailDialog').close();edit(d);},'button small'),button(d.archived?'復元':'アーカイブ保存',()=>{$('detailDialog').close();archive(d);},'button small'));if(actor.level===4)$('detailActions').append(button('完全削除',()=>{$('detailDialog').close();askDelete(d);},'button danger small'));
+ $('detailDescription').textContent=d.description||'';$('detailFiles').replaceChildren();$('detailActions').replaceChildren(copyButton(d,null,'資料リンクをコピー'),button('変更履歴',()=>{$('detailDialog').close();history(d);},'button small'));if(actor.level>=3)$('detailActions').append(button('編集',()=>{$('detailDialog').close();edit(d);},'button small'),button(d.archived?'復元':'アーカイブ保存',()=>{$('detailDialog').close();archive(d);},'button small'));if(actor.level===4&&d.archived)$('detailActions').append(button('完全削除',()=>{$('detailDialog').close();askDelete(d);},'button danger small'));
  let files=filesOf(d); if(!$('detailDialog').open)$('detailDialog').showModal();
  if(fileId&&!files.some(f=>f.id===fileId)){
   $('detailFiles').textContent='指定された添付ファイルを読み込んでいます…';
@@ -208,13 +208,13 @@ async function archive(d){
  catch(e){$('status').className='error';$('status').textContent=e.message;}finally{saving=false;}
 }
 function askDelete(d){
- if(actor.level!==4||saving)return;pendingDelete=d;
+ if(actor.level!==4||saving||!d.archived)return;pendingDelete=d;
  $('deleteTitle').textContent=d.title;$('deleteHeading').textContent=d.deleting?'完全削除を再試行':'資料を完全削除しますか？';
  $('deleteStatus').textContent='';$('deleteConfirm').textContent=d.deleting?'削除を再試行':'完全削除する';$('deleteDialog').showModal();
 }
 function closeDelete(){if(!saving){$('deleteDialog').close();pendingDelete=null;}}
 async function confirmDelete(){
- const d=pendingDelete;if(saving||!d||actor.level!==4)return;
+ const d=pendingDelete;if(saving||!d||actor.level!==4||!d.archived)return;
  saving=true;$('deleteConfirm').disabled=true;$('deleteCancel').disabled=true;$('deleteClose').disabled=true;$('deleteStatus').textContent='添付ファイルと変更履歴を削除しています…';
  try{
   await call({action:'delete',id:d.id,revision:d.revision,confirm:true});
