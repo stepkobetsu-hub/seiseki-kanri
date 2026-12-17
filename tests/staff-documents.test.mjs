@@ -105,3 +105,5 @@ test('physical deletion only touches that document and finalizes only after all 
  calls.length=0;await assert.rejects(permanentDelete(id,3,{...deps,remove:async()=>{throw new Error('storage unavailable');}}));assert.deepEqual(calls,[]);
  assert.deepEqual(await permanentDelete(id,3,{...deps,begin:async()=>({finished:true})}),{success:true});assert.deepEqual(calls,[]);
 });
+
+test('学習資料 is a supported document category',()=>{assert.equal(cleanDocument({...doc,category:'学習資料'}).category,'学習資料');});
