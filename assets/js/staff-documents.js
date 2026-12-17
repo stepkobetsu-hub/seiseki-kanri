@@ -1,10 +1,11 @@
-import {matchesSearch} from './staff-documents-search.mjs?v=20261217-multi';
+import {CARD_COLORS,sanitizeAppearance,mergeOrder,moveTo,moveBy} from './staff-documents-layout.mjs?v=20261217-layout';
+import {matchesSearch} from './staff-documents-search.mjs?v=20261217-custom';
 (function(){
 'use strict';
 const endpoint='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1';
-const categories=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
+const categories=['季節講習','模試','学習資料','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
-let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false,pendingDelete=null;
+let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false,pendingDelete=null,cardAppearance=new Map(),customOrder=[],appearanceDoc=null,draggedId=null;
 const year=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));const academic=year.getFullYear()-(year.getMonth()<3?1:0);
 function options(id,values){const el=$(id);for(const value of values){const o=node('option',value);o.value=value;el.append(o);}}
 options('filterCategory',categories);options('docCategory',categories);options('filterGrade',grades);
@@ -39,7 +40,78 @@ function guideOrder(d){
  return 2;
 }
 function filesOf(d){return Array.isArray(d.files)?d.files:(d.file?[{...d.file,id:d.current_file_id||d.file_id}]:[]);}
-function loadFolded(){if(foldedActor===actor.code)return;foldedActor=actor.code;try{folded=new Set(JSON.parse(localStorage.getItem('stepStaffDocumentsFolded:'+actor.code)||'[]'));}catch{folded=new Set();}}
+function defaultDocuments(){
+ return documents.slice().sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
+}
+function orderedDocuments(){
+ const defaults=defaultDocuments();if(!customOrder.length)return defaults;
+ const byId=new Map(defaults.map(d=>[d.id,d]));return mergeOrder(customOrder,defaults.map(d=>d.id)).map(id=>byId.get(id));
+}
+function displayTitle(d){return cardAppearance.get(d.id)?.name||d.title;}
+function layoutKey(){return 'stepStaffDocumentsLayout:v1:'+actor.code;}
+function loadLayout(){
+ cardAppearance=new Map();customOrder=[];
+ try{const raw=JSON.parse(localStorage.getItem(layoutKey())||'{}');
+  customOrder=Array.isArray(raw.order)?raw.order.filter(id=>typeof id==='string'):[];
+  if(Array.isArray(raw.appearance))for(const pair of raw.appearance){if(Array.isArray(pair)&&typeof pair[0]==='string'){const a=sanitizeAppearance(pair[1]);if(a.name||a.color)cardAppearance.set(pair[0],a);}}
+ }catch{}
+}
+function saveLayout(){
+ try{localStorage.setItem(layoutKey(),JSON.stringify({order:customOrder,appearance:[...cardAppearance]}));return true;}
+ catch{$('status').className='error';$('status').textContent='端末にカード設定を保存できませんでした。';return false;}
+}
+function applyAppearance(el,d){
+ const a=cardAppearance.get(d.id),palette=CARD_COLORS[a?.color||''];
+ if(palette?.[1]){el.classList.add('customcard');el.style.setProperty('--custom-card-bg',palette[1]);el.style.setProperty('--custom-card-border',palette[2]);}
+}
+function appearance(d){
+ appearanceDoc=d;const a=cardAppearance.get(d.id)||{};
+ $('appearanceHeading').textContent='カードの外観';$('originalTitle').textContent='元の資料名：'+d.title;
+ $('cardNameInput').value=a.name||'';$('cardColorSelect').value=a.color||'';updatePreview();$('appearanceDialog').showModal();
+}
+function updatePreview(){
+ if(!appearanceDoc)return;const a=sanitizeAppearance({name:$('cardNameInput').value,color:$('cardColorSelect').value});
+ const p=$('appearancePreview');p.textContent=a.name||appearanceDoc.title;const col=CARD_COLORS[a.color];
+ p.style.backgroundColor=col?.[1]||'#fff';p.style.borderColor=col?.[2]||'var(--line)';
+}
+function saveAppearance(e){
+ e.preventDefault();if(!appearanceDoc)return;
+ const a=sanitizeAppearance({name:$('cardNameInput').value,color:$('cardColorSelect').value});
+ if(a.color||a.name)cardAppearance.set(appearanceDoc.id,a);else cardAppearance.delete(appearanceDoc.id);
+ saveLayout();$('appearanceDialog').close();render();if($('orderDialog').open)renderOrder();
+}
+function resetAppearance(){if(!appearanceDoc)return;$('cardNameInput').value='';$('cardColorSelect').value='';updatePreview();}
+function orderIds(){return orderedDocuments().map(d=>d.id);}
+function setOrder(ids){customOrder=ids;saveLayout();render();if($('orderDialog').open)renderOrder();}
+function orderMove(id,delta){setOrder(moveBy(orderIds(),id,delta));}
+function dropOn(id){if(draggedId&&draggedId!==id)setOrder(moveTo(orderIds(),draggedId,id));draggedId=null;document.querySelectorAll('.drop-target').forEach(el=>el.classList.remove('drop-target'));}
+function bindDragTarget(el,d){
+ el.addEventListener('dragover',e=>{if(!draggedId||draggedId===d.id)return;e.preventDefault();e.dataTransfer.dropEffect='move';el.classList.add('drop-target');});
+ el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget))el.classList.remove('drop-target');});
+ el.addEventListener('drop',e=>{if(!draggedId)return;e.preventDefault();dropOn(d.id);});
+}
+function dragHandle(d){
+ const h=button('⠿',()=>openOrder(),'layouticon draghandle');h.title='ドラッグして順番変更';h.setAttribute('aria-label',displayTitle(d)+'の並べ替え');h.draggable=true;
+ h.addEventListener('dragstart',e=>{draggedId=d.id;e.dataTransfer.setData('text/plain',d.id);e.dataTransfer.effectAllowed='move';});
+ h.addEventListener('dragend',()=>{draggedId=null;document.querySelectorAll('.drop-target').forEach(el=>el.classList.remove('drop-target'));});return h;
+}
+function appearanceButton(d){
+ const b=button('⚙',()=>appearance(d),'layouticon appearancebutton');b.title='色・タイトル変更';b.setAttribute('aria-label',displayTitle(d)+'の色・タイトル変更');return b;
+}
+function openOrder(){renderOrder();if(!$('orderDialog').open)$('orderDialog').showModal();}
+function renderOrder(){
+ const list=$('orderList'),ordered=orderedDocuments();list.replaceChildren();
+ for(let i=0;i<ordered.length;i++){
+  const d=ordered[i],row=node('li','','orderrow'),info=node('div','','ordername');info.append(node('strong',displayTitle(d)));
+  if(d.archived||folded.has(d.id))info.append(node('span',d.archived?'アーカイブ':'しまった資料','muted'));
+  const actions=node('div','','orderactions'),up=button('↑',()=>orderMove(d.id,-1),'button small'),down=button('↓',()=>orderMove(d.id,1),'button small'),top=button('最上段',()=>orderMove(d.id,-ordered.length),'button small');
+  up.setAttribute('aria-label',displayTitle(d)+'を上へ');down.setAttribute('aria-label',displayTitle(d)+'を下へ');top.setAttribute('aria-label',displayTitle(d)+'を最上段へ');
+  up.disabled=top.disabled=i===0;down.disabled=i===ordered.length-1;
+  actions.append(up,down,top,appearanceButton(d));row.append(dragHandle(d),info,actions);applyAppearance(row,d);bindDragTarget(row,d);list.append(row);
+ }
+ $('orderMode').textContent=customOrder.length?'手動並べ替えで表示中':'お気に入り・更新日時順で表示中';
+}
+function loadFolded(){if(foldedActor===actor.code)return;foldedActor=actor.code;loadLayout();try{folded=new Set(JSON.parse(localStorage.getItem('stepStaffDocumentsFolded:'+actor.code)||'[]'));}catch{folded=new Set();}}
 function setFolded(d,on){if(on)folded.add(d.id);else folded.delete(d.id);try{localStorage.setItem('stepStaffDocumentsFolded:'+actor.code,JSON.stringify([...folded]));}catch{}render();}
 function linkFor(d,file){const u=new URL('staff_documents.html',location.href);u.searchParams.set('document',d.id);if(file)u.searchParams.set('file',file.id);return u.href;}
 async function copyLink(d,file,b){const url=linkFor(d,file);try{await navigator.clipboard.writeText(url);const before=b.textContent;b.textContent='コピー済み';setTimeout(()=>b.textContent=before,1600);}catch{window.prompt('リンクをコピーしてください。',url);}}
@@ -57,7 +129,7 @@ function card(d){
  const f=filesOf(d),a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
  if(d.pinned)tags.append(node('span','★','tag gold'));if(d.archived)tags.append(node('span','アーカイブ','tag past'));
  for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag '+(t==='大手町校'?'otemachi':t==='神領校'?'jinryo':'')));
- a.append(tags,node('h3',d.title));
+ const controls=node('span','','cardcontrols');controls.append(dragHandle(d),appearanceButton(d));tags.append(controls);a.append(tags,node('h3',displayTitle(d)));a.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
  if(d.deleting){a.append(node('p','完全削除の処理中です。','deletepending'));if(actor.level===4)a.append(deleteButton(d));return a;}
  if(d.description)a.append(node('p',d.description,'description clamp2'));
  a.append(node('div',f.length+'件の添付 ／ '+[...new Set(f.map(fileLabel))].join('・')+' ／ 第'+d.revision+'版','metadata'));
@@ -68,13 +140,13 @@ function card(d){
 }
 function tinyCard(d){
  const a=node('article','','tinycard'+(d.archived?' archived':''));
- const launch=button('',()=>details(d),'tinylaunch');launch.append(node('span','📁','tinyicon'),node('span',d.title,'tinytitle'));launch.title=d.title;
+ const launch=button('',()=>details(d),'tinylaunch');launch.append(node('span','📁','tinyicon'),node('span',displayTitle(d),'tinytitle'));launch.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
  a.append(launch,button('戻す',()=>setFolded(d,false),'textbutton'));return a;
 }
 function render(){
  const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=documents.filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)])).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
- $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('documentList').replaceChildren();$('foldedList').replaceChildren();
+ const filtered=orderedDocuments().filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,displayTitle(d),d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)]));
+ $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('listOrderLabel').textContent=customOrder.length?'手動並べ替え':'お気に入り → 更新が新しい順';$('documentList').replaceChildren();$('foldedList').replaceChildren();
  const main=filtered.filter(d=>d.deleting||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&folded.has(d.id));
  $('foldedSection').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
  for(const d of main)$('documentList').append(card(d));for(const d of small)$('foldedList').append(tinyCard(d));
@@ -175,6 +247,10 @@ async function history(d){
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginButton').disabled=true;$('loginError').textContent='';try{const v=await StepStaffAuth.login($('code').value.trim(),$('password').value);session=v.gradeSessionToken||v.systemPortalSessionToken;if(!session)throw new Error('ログイン情報を確認してください。');if(v.gradeSessionToken)await StepStaffAuth.persist(v.gradeSessionToken);localStorage.setItem('stepStaffAppAuth',JSON.stringify({code:v.code||$('code').value.trim(),name:v.name||'',permissionLevel:v.permissionLevel,gradeSessionToken:v.gradeSessionToken||'',systemPortalSessionToken:v.systemPortalSessionToken||''}));$('password').value='';await load();}catch(e){$('loginError').textContent=e.message;}finally{$('loginButton').disabled=false;}});
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
 $('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
+for(const [value,[label]] of Object.entries(CARD_COLORS)){$('cardColorSelect').add(new Option(label,value));}
+$('cardNameInput').addEventListener('input',updatePreview);$('cardColorSelect').addEventListener('change',updatePreview);
+$('appearanceForm').addEventListener('submit',saveAppearance);$('appearanceReset').addEventListener('click',resetAppearance);$('appearanceClose').addEventListener('click',()=>$('appearanceDialog').close());$('appearanceCancel').addEventListener('click',()=>$('appearanceDialog').close());$('appearanceDialog').addEventListener('close',()=>appearanceDoc=null);
+$('openOrder').addEventListener('click',openOrder);$('orderClose').addEventListener('click',()=>$('orderDialog').close());$('orderReset').addEventListener('click',()=>setOrder([]));
 $('deleteConfirm').addEventListener('click',confirmDelete);$('deleteCancel').addEventListener('click',closeDelete);$('deleteClose').addEventListener('click',closeDelete);$('deleteDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});$('docFile').addEventListener('change',selectFiles);$('closeDetail').addEventListener('click',()=>$('detailDialog').close());$('addButton').addEventListener('click',()=>edit(null));$('refreshButton').addEventListener('click',load);$('documentForm').addEventListener('submit',save);$('cancelEdit').addEventListener('click',closeEdit);$('closeEdit').addEventListener('click',closeEdit);$('closeHistory').addEventListener('click',()=>$('historyDialog').close());$('editDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
 session=savedToken();if(session)load();else gate();
 })();
