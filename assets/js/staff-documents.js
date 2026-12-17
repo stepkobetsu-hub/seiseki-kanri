@@ -4,7 +4,7 @@ import {matchesSearch} from './staff-documents-search.mjs?v=20261217-multi';
 const endpoint='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1';
 const categories=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
-let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false;
+let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false,pendingDelete=null;
 const year=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));const academic=year.getFullYear()-(year.getMonth()<3?1:0);
 function options(id,values){const el=$(id);for(const value of values){const o=node('option',value);o.value=value;el.append(o);}}
 options('filterCategory',categories);options('docCategory',categories);options('filterGrade',grades);
@@ -52,16 +52,19 @@ function attachmentRow(d,f,highlight=false){
  actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),isPdf(f)?'button small':'button primary small'),copyButton(d,f,'リンクコピー'));
  item.append(actions);return item;
 }
+function deleteButton(d){return button(d.deleting?'削除を再試行':'完全削除',()=>askDelete(d),'textbutton dangertext');}
 function card(d){
  const f=filesOf(d),a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
  if(d.pinned)tags.append(node('span','★','tag gold'));if(d.archived)tags.append(node('span','アーカイブ','tag past'));
  for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag '+(t==='大手町校'?'otemachi':t==='神領校'?'jinryo':'')));
- a.append(tags,node('h3',d.title));if(d.description)a.append(node('p',d.description,'description clamp2'));
+ a.append(tags,node('h3',d.title));
+ if(d.deleting){a.append(node('p','完全削除の処理中です。','deletepending'));if(actor.level===4)a.append(deleteButton(d));return a;}
+ if(d.description)a.append(node('p',d.description,'description clamp2'));
  a.append(node('div',f.length+'件の添付 ／ '+[...new Set(f.map(fileLabel))].join('・')+' ／ 第'+d.revision+'版','metadata'));
  const actions=node('div','','actions');actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null),button('しまう',()=>setFolded(d,true),'button small'));a.append(actions);
  const edits=node('div','','editactions');edits.append(button('変更履歴',()=>history(d),'textbutton'));
  if(actor.level>=3)edits.append(button('編集',()=>edit(d),'textbutton'),button(d.archived?'復元':'アーカイブ保存',()=>archive(d),'textbutton'));
- a.append(edits);return a;
+ if(actor.level===4)edits.append(deleteButton(d));a.append(edits);return a;
 }
 function tinyCard(d){
  const a=node('article','','tinycard'+(d.archived?' archived':''));
@@ -70,17 +73,18 @@ function tinyCard(d){
 }
 function render(){
  const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=documents.filter(d=>(!d.archived||$('showPast').checked)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)])).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
+ const filtered=documents.filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)])).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
  $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('documentList').replaceChildren();$('foldedList').replaceChildren();
- const main=filtered.filter(d=>!folded.has(d.id)),small=filtered.filter(d=>folded.has(d.id));
+ const main=filtered.filter(d=>d.deleting||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&folded.has(d.id));
  $('foldedSection').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
  for(const d of main)$('documentList').append(card(d));for(const d of small)$('foldedList').append(tinyCard(d));
  if(!filtered.length)$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「アーカイブも表示」をお試しください。','empty'));
 }
 function clean(d){const file_ids=filesOf(d).map(f=>f.id);return {id:d.id,title:d.title,category:d.category,campus:d.campus,academic_year:d.academic_year,grades:d.grades,description:d.description,search_reading:d.search_reading||'',archived:d.archived,pinned:d.pinned,current_file_id:file_ids[0],file_ids};}
 async function details(d,fileId=null){
+ if(d.deleting){$('status').className='error';$('status').textContent='この資料は完全削除の処理中です。';return;}
  $('detailHeading').textContent=d.title;$('detailMeta').textContent=[d.category,d.campus,d.academic_year,'第'+d.revision+'版',d.archived?'アーカイブ':''].filter(Boolean).join(' ／ ');
- $('detailDescription').textContent=d.description||'';$('detailFiles').replaceChildren();$('detailActions').replaceChildren(copyButton(d,null,'資料リンクをコピー'),button('変更履歴',()=>{$('detailDialog').close();history(d);},'button small'));if(actor.level>=3)$('detailActions').append(button('編集',()=>{$('detailDialog').close();edit(d);},'button small'),button(d.archived?'復元':'アーカイブ保存',()=>{$('detailDialog').close();archive(d);},'button small'));
+ $('detailDescription').textContent=d.description||'';$('detailFiles').replaceChildren();$('detailActions').replaceChildren(copyButton(d,null,'資料リンクをコピー'),button('変更履歴',()=>{$('detailDialog').close();history(d);},'button small'));if(actor.level>=3)$('detailActions').append(button('編集',()=>{$('detailDialog').close();edit(d);},'button small'),button(d.archived?'復元':'アーカイブ保存',()=>{$('detailDialog').close();archive(d);},'button small'));if(actor.level===4)$('detailActions').append(button('完全削除',()=>{$('detailDialog').close();askDelete(d);},'button danger small'));
  let files=filesOf(d); if(!$('detailDialog').open)$('detailDialog').showModal();
  if(fileId&&!files.some(f=>f.id===fileId)){
   $('detailFiles').textContent='指定された添付ファイルを読み込んでいます…';
@@ -131,6 +135,22 @@ async function archive(d){
  saving=true;try{await call({action:'save',document:{...clean(d),archived:!d.archived},revision:d.revision,mutationId:crypto.randomUUID()});await load();}
  catch(e){$('status').className='error';$('status').textContent=e.message;}finally{saving=false;}
 }
+function askDelete(d){
+ if(actor.level!==4||saving)return;pendingDelete=d;
+ $('deleteTitle').textContent=d.title;$('deleteHeading').textContent=d.deleting?'完全削除を再試行':'資料を完全削除しますか？';
+ $('deleteStatus').textContent='';$('deleteConfirm').textContent=d.deleting?'削除を再試行':'完全削除する';$('deleteDialog').showModal();
+}
+function closeDelete(){if(!saving){$('deleteDialog').close();pendingDelete=null;}}
+async function confirmDelete(){
+ const d=pendingDelete;if(saving||!d||actor.level!==4)return;
+ saving=true;$('deleteConfirm').disabled=true;$('deleteCancel').disabled=true;$('deleteClose').disabled=true;$('deleteStatus').textContent='添付ファイルと変更履歴を削除しています…';
+ try{
+  await call({action:'delete',id:d.id,revision:d.revision,confirm:true});
+  $('deleteDialog').close();pendingDelete=null;setFolded(d,false);await load();
+  $('status').className='success';$('status').textContent='資料を完全削除しました。';
+ }catch(e){$('deleteStatus').textContent=e.message;await load();}
+ finally{saving=false;$('deleteConfirm').disabled=false;$('deleteCancel').disabled=false;$('deleteClose').disabled=false;}
+}
 function filename(d,name){return (name||d.title||'資料').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');}
 async function openFile(d,fileId,mode){
  const popup=mode==='download'?null:window.open('about:blank','_blank');if(popup){popup.opener=null;popup.document.title=d.title;popup.document.body.textContent='PDFを準備しています…';}
@@ -155,6 +175,6 @@ async function history(d){
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginButton').disabled=true;$('loginError').textContent='';try{const v=await StepStaffAuth.login($('code').value.trim(),$('password').value);session=v.gradeSessionToken||v.systemPortalSessionToken;if(!session)throw new Error('ログイン情報を確認してください。');if(v.gradeSessionToken)await StepStaffAuth.persist(v.gradeSessionToken);localStorage.setItem('stepStaffAppAuth',JSON.stringify({code:v.code||$('code').value.trim(),name:v.name||'',permissionLevel:v.permissionLevel,gradeSessionToken:v.gradeSessionToken||'',systemPortalSessionToken:v.systemPortalSessionToken||''}));$('password').value='';await load();}catch(e){$('loginError').textContent=e.message;}finally{$('loginButton').disabled=false;}});
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
 $('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
-$('docFile').addEventListener('change',selectFiles);$('closeDetail').addEventListener('click',()=>$('detailDialog').close());$('addButton').addEventListener('click',()=>edit(null));$('refreshButton').addEventListener('click',load);$('documentForm').addEventListener('submit',save);$('cancelEdit').addEventListener('click',closeEdit);$('closeEdit').addEventListener('click',closeEdit);$('closeHistory').addEventListener('click',()=>$('historyDialog').close());$('editDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+$('deleteConfirm').addEventListener('click',confirmDelete);$('deleteCancel').addEventListener('click',closeDelete);$('deleteClose').addEventListener('click',closeDelete);$('deleteDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});$('docFile').addEventListener('change',selectFiles);$('closeDetail').addEventListener('click',()=>$('detailDialog').close());$('addButton').addEventListener('click',()=>edit(null));$('refreshButton').addEventListener('click',load);$('documentForm').addEventListener('submit',save);$('cancelEdit').addEventListener('click',closeEdit);$('closeEdit').addEventListener('click',closeEdit);$('closeHistory').addEventListener('click',()=>$('historyDialog').close());$('editDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
 session=savedToken();if(session)load();else gate();
 })();
