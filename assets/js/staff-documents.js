@@ -1,9 +1,10 @@
+import {matchesSearch} from './staff-documents-search.mjs?v=20261217-multi';
 (function(){
 'use strict';
 const endpoint='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1';
 const categories=['季節講習','模試','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
-let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=null,mutation=null,session='';
+let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false;
 const year=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));const academic=year.getFullYear()-(year.getMonth()<3?1:0);
 function options(id,values){const el=$(id);for(const value of values){const o=node('option',value);o.value=value;el.append(o);}}
 options('filterCategory',categories);options('docCategory',categories);options('filterGrade',grades);
@@ -20,12 +21,12 @@ async function call(payload,form){
 }
 async function load(){
  $('refreshButton').disabled=true;$('status').className='';$('status').textContent='資料を読み込んでいます…';
- try{const v=await call({action:'list'});actor=v.actor;documents=v.documents;$('gate').hidden=true;$('app').hidden=false;$('addButton').hidden=actor.level<3;$('actorLabel').textContent='講師番号 '+actor.code+' ／ '+(actor.level>=3?'登録・編集できます':'閲覧・印刷できます');updateYearFilter();render();$('status').textContent='';}
+ try{const v=await call({action:'list'});actor=v.actor;documents=v.documents;$('gate').hidden=true;$('app').hidden=false;$('addButton').hidden=actor.level<3;$('actorLabel').textContent='講師番号 '+actor.code+' ／ '+(actor.level>=3?'登録・編集できます':'閲覧・印刷できます');loadFolded();updateYearFilter();render();$('status').textContent='';await followLink();}
  catch(e){if(e.status===401)gate(e.message);else{$('status').textContent=e.message;$('status').className='error';}}
  finally{$('refreshButton').disabled=false;}
 }
 function updateYearFilter(){const selected=$('filterYear').value;$('filterYear').replaceChildren(node('option','すべての年度'));$('filterYear').firstChild.value='';options('filterYear',[...new Set(documents.map(d=>d.academic_year))].sort().reverse());$('filterYear').value=selected;}
-function norm(s){return String(s||'').normalize('NFKC').toLocaleLowerCase('ja').replace(/\s+/g,' ').trim();}
+
 function date(s){return new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric'}).format(new Date(s));}
 const fileTypes={pdf:'PDF',xlsx:'Excel',xls:'Excel',docx:'Word',doc:'Word',pptx:'PowerPoint',ppt:'PowerPoint',csv:'CSV'};
 function fileExt(name){return String(name||'').match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase()||'';}
@@ -37,57 +38,100 @@ function guideOrder(d){
  if(d.pinned&&d.category==='季節講習'&&d.title.includes('冬休み講習案内'))return d.campus==='大手町校'?0:d.campus==='神領校'?1:2;
  return 2;
 }
-function render(){
- const terms=norm($('search').value).split(' ').filter(Boolean),category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=documents.filter(d=>(!d.archived||$('showPast').checked)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&terms.every(t=>norm([d.title,d.description,d.category,d.campus,d.academic_year,...d.grades,d.file?.name].join(' ')).includes(t))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
- $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('documentList').replaceChildren();
- if(!filtered.length){$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「過去の資料も表示」をお試しください。','empty'));return;}
- for(const d of filtered){
-  const a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
-  if(d.campus!=='共通')a.append(node('div',d.campus,'campusbanner '+(d.campus==='大手町校'?'otemachi':'jinryo')));
-  if(d.pinned)tags.append(node('span','★ お気に入り','tag gold'));if(d.archived)tags.append(node('span','過去の資料','tag past'));
-  for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag'));a.append(tags,node('h3',d.title));
-  if(d.grades.length)a.append(node('p',d.grades.join('・'),'muted'));if(d.description)a.append(node('p',d.description,'description'));
-  a.append(node('div','更新 '+date(d.updated_at)+' ／ 第'+d.revision+'版 ／ '+fileLabel(d.file)+' '+size(d.file?.size||0),'metadata'));
-  const actions=node('div','','actions');if(isPdf(d.file)){actions.append(button('PDFを開く',()=>openFile(d,d.current_file_id,'open'),'button primary'),button('ダウンロード',()=>openFile(d,d.current_file_id,'download')),button('印刷',()=>openFile(d,d.current_file_id,'print')));}else{actions.append(button(fileLabel(d.file)+'をダウンロード',()=>openFile(d,d.current_file_id,'download'),'button primary'));}a.append(actions);
-  const edits=node('div','','editactions');edits.append(button('変更履歴',()=>history(d),'textbutton'));
-  if(actor.level>=3)edits.append(button('編集・差し替え',()=>edit(d),'textbutton'),button(d.archived?'現在の資料に戻す':'過去の資料へ',()=>archive(d),'textbutton'));
-  a.append(edits);$('documentList').append(a);
- }
+function filesOf(d){return Array.isArray(d.files)?d.files:(d.file?[{...d.file,id:d.current_file_id||d.file_id}]:[]);}
+function loadFolded(){if(foldedActor===actor.code)return;foldedActor=actor.code;try{folded=new Set(JSON.parse(localStorage.getItem('stepStaffDocumentsFolded:'+actor.code)||'[]'));}catch{folded=new Set();}}
+function setFolded(d,on){if(on)folded.add(d.id);else folded.delete(d.id);try{localStorage.setItem('stepStaffDocumentsFolded:'+actor.code,JSON.stringify([...folded]));}catch{}render();}
+function linkFor(d,file){const u=new URL('staff_documents.html',location.href);u.searchParams.set('document',d.id);if(file)u.searchParams.set('file',file.id);return u.href;}
+async function copyLink(d,file,b){const url=linkFor(d,file);try{await navigator.clipboard.writeText(url);const before=b.textContent;b.textContent='コピー済み';setTimeout(()=>b.textContent=before,1600);}catch{window.prompt('リンクをコピーしてください。',url);}}
+function copyButton(d,file,text='リンクコピー'){let b;b=button(text,()=>copyLink(d,file,b),'button small');return b;}
+function attachmentRow(d,f,highlight=false){
+ const item=node('div','','attachment'+(highlight?' highlighted':'')),name=node('div','','attachmentname');
+ name.append(node('span',fileLabel(f),'filetype'),node('strong',f.name),node('span',size(f.size||0),'muted'));item.append(name);
+ const actions=node('div','','actions');
+ if(isPdf(f))actions.append(button('PDFを開く',()=>openFile(d,f.id,'open'),'button primary small'),button('印刷',()=>openFile(d,f.id,'print'),'button small'));
+ actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),isPdf(f)?'button small':'button primary small'),copyButton(d,f,'リンクコピー'));
+ item.append(actions);return item;
 }
-function clean(d){return {id:d.id,title:d.title,category:d.category,campus:d.campus,academic_year:d.academic_year,grades:d.grades,description:d.description,archived:d.archived,pinned:d.pinned,current_file_id:d.current_file_id};}
+function card(d){
+ const f=filesOf(d),a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
+ if(d.pinned)tags.append(node('span','★','tag gold'));if(d.archived)tags.append(node('span','アーカイブ','tag past'));
+ for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag '+(t==='大手町校'?'otemachi':t==='神領校'?'jinryo':'')));
+ a.append(tags,node('h3',d.title));if(d.description)a.append(node('p',d.description,'description clamp2'));
+ a.append(node('div',f.length+'件の添付 ／ '+[...new Set(f.map(fileLabel))].join('・')+' ／ 第'+d.revision+'版','metadata'));
+ const actions=node('div','','actions');actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null),button('しまう',()=>setFolded(d,true),'button small'));a.append(actions);
+ const edits=node('div','','editactions');edits.append(button('変更履歴',()=>history(d),'textbutton'));
+ if(actor.level>=3)edits.append(button('編集',()=>edit(d),'textbutton'),button(d.archived?'復元':'アーカイブ保存',()=>archive(d),'textbutton'));
+ a.append(edits);return a;
+}
+function tinyCard(d){
+ const a=node('article','','tinycard'+(d.archived?' archived':''));
+ const launch=button('',()=>details(d),'tinylaunch');launch.append(node('span','📁','tinyicon'),node('span',d.title,'tinytitle'));launch.title=d.title;
+ a.append(launch,button('戻す',()=>setFolded(d,false),'textbutton'));return a;
+}
+function render(){
+ const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
+ const filtered=documents.filter(d=>(!d.archived||$('showPast').checked)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)])).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
+ $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('documentList').replaceChildren();$('foldedList').replaceChildren();
+ const main=filtered.filter(d=>!folded.has(d.id)),small=filtered.filter(d=>folded.has(d.id));
+ $('foldedSection').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
+ for(const d of main)$('documentList').append(card(d));for(const d of small)$('foldedList').append(tinyCard(d));
+ if(!filtered.length)$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「アーカイブも表示」をお試しください。','empty'));
+}
+function clean(d){const file_ids=filesOf(d).map(f=>f.id);return {id:d.id,title:d.title,category:d.category,campus:d.campus,academic_year:d.academic_year,grades:d.grades,description:d.description,search_reading:d.search_reading||'',archived:d.archived,pinned:d.pinned,current_file_id:file_ids[0],file_ids};}
+async function details(d,fileId=null){
+ $('detailHeading').textContent=d.title;$('detailMeta').textContent=[d.category,d.campus,d.academic_year,'第'+d.revision+'版',d.archived?'アーカイブ':''].filter(Boolean).join(' ／ ');
+ $('detailDescription').textContent=d.description||'';$('detailFiles').replaceChildren();$('detailActions').replaceChildren(copyButton(d,null,'資料リンクをコピー'),button('変更履歴',()=>{$('detailDialog').close();history(d);},'button small'));if(actor.level>=3)$('detailActions').append(button('編集',()=>{$('detailDialog').close();edit(d);},'button small'),button(d.archived?'復元':'アーカイブ保存',()=>{$('detailDialog').close();archive(d);},'button small'));
+ let files=filesOf(d); if(!$('detailDialog').open)$('detailDialog').showModal();
+ if(fileId&&!files.some(f=>f.id===fileId)){
+  $('detailFiles').textContent='指定された添付ファイルを読み込んでいます…';
+  try{const v=await call({action:'history',id:d.id});const version=v.versions.find(row=>filesOf(row).some(f=>f.id===fileId));if(!version)throw new Error('この添付ファイルが見つかりません。');files=filesOf(version);$('detailMeta').textContent+=' ／ リンク先：第'+version.revision+'版';}
+  catch(e){$('detailFiles').textContent=e.message;return;}
+ }
+ $('detailFiles').replaceChildren();for(const f of files)$('detailFiles').append(attachmentRow(d,f,f.id===fileId));
+}
+async function followLink(){if(linkHandled)return;const q=new URLSearchParams(location.search),id=q.get('document');if(!id)return;linkHandled=true;const d=documents.find(x=>x.id===id);if(!d){$('status').className='error';$('status').textContent='リンク先の資料が見つかりません。';return;}await details(d,q.get('file'));}
 function setBusy(value){saving=value;for(const el of $('documentForm').elements)el.disabled=value;$('closeEdit').disabled=value;}
 function edit(d){
- if(saving)return;editing=d;draft=d?.id||crypto.randomUUID();uploaded=null;mutation=null;$('documentForm').reset();$('saveStatus').textContent='';$('editHeading').textContent=d?'資料を編集・差し替え':'資料を登録';$('docTitle').value=d?.title||'';$('docCategory').value=d?.category||categories[0];$('docCampus').value=d?.campus||'共通';
- if(d&&!years.includes(d.academic_year))options('docYear',[d.academic_year]);$('docYear').value=d?.academic_year||academic+'年度';$('docDescription').value=d?.description||'';$('docPinned').checked=d?.pinned||false;$('docArchived').checked=d?.archived||false;
+ if(saving)return;editing=d;draft=d?.id||crypto.randomUUID();uploaded=[];retained=filesOf(d||{}).slice();mutation=null;$('documentForm').reset();$('saveStatus').textContent='';$('editHeading').textContent=d?'資料を編集・差し替え':'資料を登録';$('docTitle').value=d?.title||'';$('docCategory').value=d?.category||categories[0];$('docCampus').value=d?.campus||'共通';
+ if(d&&!years.includes(d.academic_year))options('docYear',[d.academic_year]);$('docYear').value=d?.academic_year||academic+'年度';$('docDescription').value=d?.description||'';$('docReading').value=d?.search_reading||'';$('docPinned').checked=d?.pinned||false;$('docArchived').checked=d?.archived||false;
  for(const box of $('docGrades').querySelectorAll('input'))box.checked=(d?.grades||[]).includes(box.value);
- $('currentFile').textContent=d?'現在のファイル：'+d.file.name+'（変更しない場合は選択不要）':'';$('fileRequired').hidden=!!d;$('docFile').required=!d;$('editDialog').showModal();$('docTitle').focus();
+ renderSelected();$('editDialog').showModal();$('docTitle').focus();
 }
 function closeEdit(){if(!saving)$('editDialog').close();}
+function renderSelected(){
+ const list=$('currentFile');list.replaceChildren();
+ for(const f of retained){const r=node('div','','selectedfile');r.append(node('span',f.name),button('取り外す',()=>{retained=retained.filter(x=>x.id!==f.id);renderSelected();},'textbutton'));list.append(r);}
+ for(const entry of uploaded){const r=node('div','','selectedfile');r.append(node('span',entry.file.name+'（追加）'),button('取り外す',()=>{uploaded=uploaded.filter(x=>x!==entry);renderSelected();},'textbutton'));list.append(r);}
+ $('fileCount').textContent='添付 '+(retained.length+uploaded.length)+' / 20件';
+}
+function selectFiles(){
+ const files=[...$('docFile').files];$('docFile').value='';
+ if(files.some(f=>!Object.hasOwn(fileTypes,fileExt(f.name))||f.size>20*1024*1024||!f.size)){$('saveStatus').textContent='対応するファイルを選択してください（1点20MBまで）。';return;}
+ if(retained.length+uploaded.length+files.length>20){$('saveStatus').textContent='添付ファイルは20点までです。';return;}
+ $('saveStatus').textContent='';for(const file of files)uploaded.push({file,id:crypto.randomUUID(),done:false});renderSelected();
+}
 async function save(e){
- e.preventDefault();if(saving)return;const selected=$('docFile').files[0];
- if(selected&&(!Object.hasOwn(fileTypes,fileExt(selected.name))||selected.size>20*1024*1024||!selected.size)){$('saveStatus').textContent='PDF・Excel・Word・PowerPoint・CSVファイルを選択してください（1点20MBまで）。';return;}
- if(!editing&&!selected){$('saveStatus').textContent='添付ファイルを選択してください。';return;}
+ e.preventDefault();if(saving)return;
+ if(!retained.length&&!uploaded.length){$('saveStatus').textContent='添付ファイルを1点以上選択してください。';return;}
  setBusy(true);$('saveStatus').textContent='保存しています…';
  try{
-  let fileId=editing?.current_file_id;
-  if(selected){
-   if(!uploaded||uploaded.file!==selected)uploaded={file:selected,id:crypto.randomUUID(),done:false};
-   if(!uploaded.done){$('saveStatus').textContent='ファイルを保存しています…';const f=new FormData();f.set('documentId',draft);f.set('fileId',uploaded.id);f.set('file',selected);await call(null,f);uploaded.done=true;}
-   fileId=uploaded.id;
+  for(let i=0;i<uploaded.length;i++){
+   const entry=uploaded[i];if(entry.done)continue;
+   $('saveStatus').textContent='ファイルを保存しています…（'+(i+1)+'／'+uploaded.length+'）';const f=new FormData();f.set('documentId',draft);f.set('fileId',entry.id);f.set('file',entry.file);await call(null,f);entry.done=true;
   }
-  const d={id:draft,title:$('docTitle').value.trim(),category:$('docCategory').value,campus:$('docCampus').value,academic_year:$('docYear').value,grades:[...$('docGrades').querySelectorAll('input:checked')].map(x=>x.value),description:$('docDescription').value.trim(),archived:$('docArchived').checked,pinned:$('docPinned').checked,current_file_id:fileId};
+  const ids=[...retained.map(f=>f.id),...uploaded.map(f=>f.id)];
+  const d={id:draft,title:$('docTitle').value.trim(),category:$('docCategory').value,campus:$('docCampus').value,academic_year:$('docYear').value,grades:[...$('docGrades').querySelectorAll('input:checked')].map(x=>x.value),description:$('docDescription').value.trim(),search_reading:$('docReading').value.trim(),archived:$('docArchived').checked,pinned:$('docPinned').checked,current_file_id:ids[0],file_ids:ids};
   const fingerprint=JSON.stringify(d);if(!mutation||mutation.fingerprint!==fingerprint)mutation={fingerprint,id:crypto.randomUUID()};
   await call({action:'save',document:d,revision:editing?.revision||0,mutationId:mutation.id});$('editDialog').close();await load();$('status').className='success';$('status').textContent='資料を保存しました。';
  }catch(e){$('saveStatus').textContent=e.message;}
  finally{setBusy(false);}
 }
 async function archive(d){
- if(saving||!confirm('「'+d.title+'」を'+(d.archived?'現在の資料に戻しますか？':'過去の資料へ移しますか？\nファイルと変更履歴は残ります。')))return;
+ if(saving||!confirm('「'+d.title+'」を'+(d.archived?'通常の資料一覧に戻しますか？':'アーカイブ保存しますか？\nファイルと変更履歴は残ります。')))return;
  saving=true;try{await call({action:'save',document:{...clean(d),archived:!d.archived},revision:d.revision,mutationId:crypto.randomUUID()});await load();}
  catch(e){$('status').className='error';$('status').textContent=e.message;}finally{saving=false;}
 }
-function filename(d,name){const ext=fileExt(name);const original=ext==='pdf'?(d.title||name||'資料').replace(/\.pdf$/i,'')+'.pdf':name||d.title||'資料';return original.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');}
+function filename(d,name){return (name||d.title||'資料').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');}
 async function openFile(d,fileId,mode){
  const popup=mode==='download'?null:window.open('about:blank','_blank');if(popup){popup.opener=null;popup.document.title=d.title;popup.document.body.textContent='PDFを準備しています…';}
  try{
@@ -105,12 +149,12 @@ async function openFile(d,fileId,mode){
 }
 async function history(d){
  $('historyHeading').textContent=d.title+' の変更履歴';$('historyList').textContent='読み込んでいます…';$('historyDialog').showModal();
- try{const v=await call({action:'history',id:d.id});$('historyList').replaceChildren();for(const row of v.versions){const box=node('article','','version');box.append(node('strong','第'+row.revision+'版'+(row.revision===d.revision?'（現在）':'')),node('p',date(row.created_at)+' ／ '+row.metadata.title,'muted'),node('p',(row.file?.name||'ファイル')+' ／ '+size(row.file?.size||0),'muted'));const actions=node('div','','actions');if(isPdf(row.file))actions.append(button('この版のPDFを開く',()=>openFile(d,row.file_id,'open')));actions.append(button('ダウンロード',()=>openFile({...d,title:row.metadata.title},row.file_id,'download')));box.append(actions);$('historyList').append(box);}}
+ try{const v=await call({action:'history',id:d.id});$('historyList').replaceChildren();for(const row of v.versions){const box=node('article','','version');box.append(node('strong','第'+row.revision+'版'+(row.revision===d.revision?'（現在）':'')),node('p',date(row.created_at)+' ／ '+row.metadata.title,'muted'));for(const f of filesOf(row))box.append(attachmentRow(d,f));$('historyList').append(box);}}
  catch(e){$('historyList').textContent=e.message;}
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginButton').disabled=true;$('loginError').textContent='';try{const v=await StepStaffAuth.login($('code').value.trim(),$('password').value);session=v.gradeSessionToken||v.systemPortalSessionToken;if(!session)throw new Error('ログイン情報を確認してください。');if(v.gradeSessionToken)await StepStaffAuth.persist(v.gradeSessionToken);localStorage.setItem('stepStaffAppAuth',JSON.stringify({code:v.code||$('code').value.trim(),name:v.name||'',permissionLevel:v.permissionLevel,gradeSessionToken:v.gradeSessionToken||'',systemPortalSessionToken:v.systemPortalSessionToken||''}));$('password').value='';await load();}catch(e){$('loginError').textContent=e.message;}finally{$('loginButton').disabled=false;}});
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
 $('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
-$('addButton').addEventListener('click',()=>edit(null));$('refreshButton').addEventListener('click',load);$('documentForm').addEventListener('submit',save);$('cancelEdit').addEventListener('click',closeEdit);$('closeEdit').addEventListener('click',closeEdit);$('closeHistory').addEventListener('click',()=>$('historyDialog').close());$('editDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
+$('docFile').addEventListener('change',selectFiles);$('closeDetail').addEventListener('click',()=>$('detailDialog').close());$('addButton').addEventListener('click',()=>edit(null));$('refreshButton').addEventListener('click',load);$('documentForm').addEventListener('submit',save);$('cancelEdit').addEventListener('click',closeEdit);$('closeEdit').addEventListener('click',closeEdit);$('closeHistory').addEventListener('click',()=>$('historyDialog').close());$('editDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault();});
 session=savedToken();if(session)load();else gate();
 })();
