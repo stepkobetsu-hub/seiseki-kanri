@@ -7,19 +7,19 @@
 
 - キーワード（資料名・説明・元ファイル名等）、分類、校舎、年度、対象で絞り込み。校舎指定時は共通資料も含む。対象未指定の資料はすべての対象に表示。
 - お気に入りを先に、更新日時の新しい順に表示。過去の資料は初期非表示。「過去の資料も表示」で確認。
-- PDFを別タブで閲覧。ダウンロードは資料名をファイル名にする。印刷はPDFの印刷機能を利用（ブラウザによってはPDF上部のプリンターを押す）。
+- PDFを別タブで閲覧し、資料名でダウンロード・印刷可能。Excel（xls/xlsx）、Word（doc/docx）、PowerPoint（ppt/pptx）、CSVは元の拡張子・ファイル名でダウンロードし、対応アプリで開く・印刷する。
 - 権限3・4は「資料を登録」「編集・差し替え」「過去の資料へ／現在の資料に戻す」を操作可能。
-- 資料名・分類・校舎・年度と新規PDFが必須。対象・説明・お気に入り・過去の資料は任意。PDFは20MBまで。
-- 保存時点ごとにメタデータとファイル参照を履歴保存。旧PDFも開ける。競合は409で拒否、再読み込みして編集。タイムアウトの再送は同じ変更IDで一度だけ保存。
+- 資料名・分類・校舎・年度と新規添付ファイルが必須。対象・説明・お気に入り・過去の資料は任意。すべての形式で1点20MBまで。
+- 保存時点ごとにメタデータとファイル参照を履歴保存。旧版も元の形式で閲覧・ダウンロードできる。競合は409で拒否、再読み込みして編集。タイムアウトの再送は同じ変更IDで一度だけ保存。
 
 ## 保存と認証
 
 - プロジェクト：既存 wisedgcgwaebtkprdhth。
 - 新規 Edge Function：staff-documents-v1。verify_jwt=falseだが各通常操作は既存seiseki-admin-runtime-v1のverifyStaffSessionにより共通講師セッションを検証。public-12の入場権限に加えて、閲覧は権限1～4、書き込みは3・4をサーバー側で強制。
 - スタッフ用アプリのstepStaffAppAuthトークンを引き継ぐ。未ログインは共通ログイン画面。トークンはURLに含めない。
-- public.staff_documents（現行）、staff_document_files（不変のPDF）、staff_document_versions（変更履歴）。すべてRLS有効、anon/authenticated/publicの操作権限なし、service_roleのみ。
+- public.staff_documents（現行）、staff_document_files（不変のファイル）、staff_document_versions（変更履歴）。すべてRLS有効、anon/authenticated/publicの操作権限なし、service_roleのみ。
 - staff_documents_saveはSECURITY INVOKER、service_roleのみ実行可能。資料ID単位のトランザクションロック、revision確認、変更ID・内容ハッシュの照合、ファイルの所属確認を行う。
-- 非公開Storage bucket：step-staff-documents。PDF実体は公開GitHubには置かない。anon/authenticatedから直接操作できない制限ポリシー。閲覧時のみ5分有効の署名URLを発行。署名URLを保存しない。旧版を開く場合も資料とファイルの履歴上の結び付きを確認。
+- 非公開Storage bucket：step-staff-documents。ファイル実体は公開GitHubには置かない。anon/authenticatedから直接操作できない制限ポリシー。閲覧時のみ5分有効の署名URLを発行。署名URLを保存しない。旧版を開く場合も資料とファイルの履歴上の結び付きを確認。
 - Googleドライブとの自動同期は含まない。スタッフ認証による非公開保存を優先し、既存のSupabase非公開領域へ保存する構成へ調整。
 - 初回5点は添付原本を内容ハッシュで固定した、期限付きの取り込み権限で登録。取り込み完了後にstaff_document_importsを全削除して権限を失効済み。平文取り込みキーはソースに含めない。
 - 保存前にキャンセルされたアップロードは一覧に出ない私的領域に残る。自動削除は実装していない。過去の資料へ移す操作は完全削除ではない。
