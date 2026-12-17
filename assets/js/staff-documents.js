@@ -1,3 +1,4 @@
+import {officeApp,officeLaunchURL,supportsPreview,previewFile} from './staff-documents-preview.mjs?v=20261217-officeopen';
 import {CARD_COLORS,sanitizeAppearance,mergeOrder,moveTo,moveBy} from './staff-documents-layout.mjs?v=20261217-layout';
 import {matchesSearch} from './staff-documents-search.mjs?v=20261217-custom';
 (function(){
@@ -121,7 +122,8 @@ function attachmentRow(d,f,highlight=false){
  name.append(node('span',fileLabel(f),'filetype'),node('strong',f.name),node('span',size(f.size||0),'muted'));item.append(name);
  const actions=node('div','','actions');
  if(isPdf(f))actions.append(button('PDFを開く',()=>openFile(d,f.id,'open'),'button primary small'),button('印刷',()=>openFile(d,f.id,'print'),'button small'));
- actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),isPdf(f)?'button small':'button primary small'),copyButton(d,f,'リンクコピー'));
+ else actions.append(button('開く',()=>openPreview(d,f),'button primary small'));
+ actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),'button small'),copyButton(d,f,'リンクコピー'));
  item.append(actions);return item;
 }
 function deleteButton(d){return button(d.deleting?'削除を再試行':'完全削除',()=>askDelete(d),'textbutton dangertext');}
@@ -244,6 +246,40 @@ async function confirmDelete(){
  }catch(e){$('deleteStatus').textContent=e.message;await load();}
  finally{saving=false;$('deleteConfirm').disabled=false;$('deleteCancel').disabled=false;$('deleteClose').disabled=false;}
 }
+let previewRequest=0;
+function renderPreview(result){
+ const container=$('previewContent');container.replaceChildren();
+ let hasContent=false;
+ for(const section of result.sections){
+  if(!section.blocks.length)continue;
+  hasContent=true;const box=node('section','','previewsection');box.append(node('h3',section.title));
+  for(const block of section.blocks){
+   if(block.type==='text')box.append(node('p',block.text,'previewtext'));
+   else if(block.type==='table'){
+    const scroll=node('div','','previewtablescroll'),table=node('table','','previewtable'),body=node('tbody');
+    for(const values of block.rows){const tr=node('tr');for(const value of values)tr.append(node('td',value));body.append(tr);}
+    table.append(body);scroll.append(table);box.append(scroll);
+   }
+  }
+  container.append(box);
+ }
+ if(!hasContent)container.append(node('p','表示できる本文がありません。Officeアプリで開くか、ダウンロードしてください。','muted'));
+ if(result.truncated)container.append(node('p','表示件数に上限があります。全内容はOfficeアプリまたはダウンロードで確認してください。','muted'));
+}
+async function openPreview(d,f){
+ const request=++previewRequest,app=officeApp(f.name),dialog=$('previewDialog'),link=$('previewNative');
+ $('previewHeading').textContent=f.name;$('previewContent').replaceChildren();$('previewStatus').className='muted';$('previewStatus').textContent='資料を準備しています…';
+ link.hidden=true;link.removeAttribute('href');$('previewDownload').onclick=()=>openFile(d,f.id,'download');
+ if(!dialog.open)dialog.showModal();
+ try{
+  const v=await call({action:'open',id:d.id,fileId:f.id});if(request!==previewRequest||!dialog.open)return;
+  if(app){link.textContent=app+'で開く';link.href=officeLaunchURL(f.name,v.url);link.hidden=false;}
+  if(!supportsPreview(f.name)){$('previewStatus').textContent='この旧形式のファイルはブラウザでプレビューできません。'+app+'で開くか、ダウンロードしてください。';return;}
+  const response=await fetch(v.url,{cache:'no-store'});if(!response.ok)throw new Error('資料を取得できませんでした。');
+  const result=await previewFile(f.name,await response.arrayBuffer());if(request!==previewRequest||!dialog.open)return;
+  $('previewStatus').textContent='簡易プレビュー（読み取り専用）。画像・書式・数式などはOfficeアプリで確認してください。';renderPreview(result);
+ }catch(e){if(request===previewRequest&&dialog.open){$('previewStatus').className='error';$('previewStatus').textContent='簡易プレビューを表示できませんでした。Officeアプリで開くか、ダウンロードしてください。';}}
+}
 function filename(d,name){return (name||d.title||'資料').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');}
 async function openFile(d,fileId,mode){
  const popup=mode==='download'?null:window.open('about:blank','_blank');if(popup){popup.opener=null;popup.document.title=d.title;popup.document.body.textContent='PDFを準備しています…';}
@@ -267,6 +303,7 @@ async function history(d){
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginButton').disabled=true;$('loginError').textContent='';try{const v=await StepStaffAuth.login($('code').value.trim(),$('password').value);session=v.gradeSessionToken||v.systemPortalSessionToken;if(!session)throw new Error('ログイン情報を確認してください。');if(v.gradeSessionToken)await StepStaffAuth.persist(v.gradeSessionToken);localStorage.setItem('stepStaffAppAuth',JSON.stringify({code:v.code||$('code').value.trim(),name:v.name||'',permissionLevel:v.permissionLevel,gradeSessionToken:v.gradeSessionToken||'',systemPortalSessionToken:v.systemPortalSessionToken||''}));$('password').value='';await load();}catch(e){$('loginError').textContent=e.message;}finally{$('loginButton').disabled=false;}});
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
+$('previewClose').addEventListener('click',()=>$('previewDialog').close());$('previewDialog').addEventListener('close',()=>{previewRequest++;$('previewNative').removeAttribute('href');$('previewContent').replaceChildren();});
 $('openArchive').addEventListener('click',openArchive);$('archiveClose').addEventListener('click',()=>$('archiveDialog').close());$('archiveSearch').addEventListener('input',renderArchive);
 $('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
 for(const [value,[label]] of Object.entries(CARD_COLORS)){$('cardColorSelect').add(new Option(label,value));}
