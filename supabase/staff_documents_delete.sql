@@ -55,6 +55,7 @@ begin
  select * into d from public.staff_documents where id=p_id for update;
  if not found then raise exception 'DOCUMENT_NOT_FOUND'; end if;
  if d.revision<>p_expected then raise exception 'REVISION_CONFLICT'; end if;
+ if not d.archived then raise exception 'ARCHIVE_REQUIRED'; end if;
  delete from public.staff_document_upload_leases where document_id=p_id and expires_at<=now();
  if exists(select 1 from public.staff_document_upload_leases where document_id=p_id) then raise exception 'UPLOAD_IN_PROGRESS'; end if;
  insert into public.staff_document_deletions(document_id) values(p_id) on conflict do nothing;
