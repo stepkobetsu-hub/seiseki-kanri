@@ -14,7 +14,7 @@ for(const g of grades){const label=node('label','','check'),input=document.creat
 function savedToken(){
  try{const saved=JSON.parse(localStorage.getItem('stepStaffAppAuth')||'null');return saved?.gradeSessionToken||saved?.systemPortalSessionToken||sessionStorage.getItem('adminSystemPortalSessionToken')||localStorage.getItem('adminSystemPortalSessionToken')||'';}catch{return '';}
 }
-function gate(message=''){$('app').hidden=true;$('gate').hidden=false;$('status').textContent='';$('loginError').textContent=message;}
+function gate(message=''){if($('archiveDialog').open)$('archiveDialog').close();$('app').hidden=true;$('gate').hidden=false;$('status').textContent='';$('loginError').textContent=message;}
 async function call(payload,form){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),form?120000:60000);
  try{if(form)form.set('token',session);const r=await fetch(endpoint,{method:'POST',...(form?{body:form}:{headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...payload,token:session})}),signal:c.signal,cache:'no-store'}),v=await r.json();if(!r.ok||!v.success){const e=new Error(v.error||'資料に接続できませんでした。');e.status=r.status;throw e;}return v;}
@@ -143,14 +143,35 @@ function tinyCard(d){
  const launch=button('',()=>details(d),'tinylaunch');launch.append(node('span','📁','tinyicon'),node('span',displayTitle(d),'tinytitle'));launch.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
  a.append(launch,button('戻す',()=>setFolded(d,false),'textbutton'));return a;
 }
+function searchDocument(d,query){return matchesSearch(query,[d.title,displayTitle(d),d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)]);}
+function archiveDocuments(){return orderedDocuments().filter(d=>d.archived);}
+function renderArchive(){
+ const all=archiveDocuments(),query=$('archiveSearch').value,visible=all.filter(d=>searchDocument(d,query));
+ $('openArchive').textContent='🗄 アーカイブ一覧（'+all.length+'件）';
+ $('archiveCount').textContent=visible.length===all.length?'アーカイブ済み '+all.length+'件':visible.length+'件 / 全'+all.length+'件';
+ const list=$('archiveList');list.replaceChildren();
+ if(!visible.length){list.append(node('p',all.length?'該当する資料がありません。':'アーカイブ済みの資料はありません。','archiveempty'));return;}
+ for(const d of visible){
+  const row=node('article','','archiverow'),info=node('div','','archiveinfo'),actions=node('div','','archiveactions');
+  applyAppearance(row,d);
+  if(d.deleting){info.append(node('strong',displayTitle(d),'archivetitle'),node('p','完全削除の処理中です。','deletepending'));}
+  else{const title=button(displayTitle(d),()=>details(d),'archivetitle archiveopen');title.title=d.title;info.append(title,node('div',[d.category,d.campus,d.academic_year,filesOf(d).length+'件の添付','第'+d.revision+'版'].join(' ／ '),'muted'));actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null));if(actor.level>=3)actions.append(button('復元',()=>archive(d),'button small'));}
+  if(actor.level===4)actions.append(deleteButton(d));
+  row.append(info,actions);list.append(row);
+ }
+}
+function openArchive(){
+ $('archiveSearch').value='';$('archiveStatus').textContent='';renderArchive();if(!$('archiveDialog').open)$('archiveDialog').showModal();
+}
 function render(){
  const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=orderedDocuments().filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&matchesSearch(query,[d.title,displayTitle(d),d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)]));
+ const filtered=orderedDocuments().filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&searchDocument(d,query));
  $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('listOrderLabel').textContent=customOrder.length?'手動並べ替え':'お気に入り → 更新が新しい順';$('documentList').replaceChildren();$('foldedList').replaceChildren();
  const main=filtered.filter(d=>d.deleting||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&folded.has(d.id));
- $('foldedSection').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
+ $('foldedList').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
  for(const d of main)$('documentList').append(card(d));for(const d of small)$('foldedList').append(tinyCard(d));
- if(!filtered.length)$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「アーカイブも表示」をお試しください。','empty'));
+ if(!filtered.length)$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「アーカイブ一覧」をお試しください。','empty'));
+ renderArchive();
 }
 function clean(d){const file_ids=filesOf(d).map(f=>f.id);return {id:d.id,title:d.title,category:d.category,campus:d.campus,academic_year:d.academic_year,grades:d.grades,description:d.description,search_reading:d.search_reading||'',archived:d.archived,pinned:d.pinned,current_file_id:file_ids[0],file_ids};}
 async function details(d,fileId=null){
@@ -204,8 +225,8 @@ async function save(e){
 }
 async function archive(d){
  if(saving||!confirm('「'+d.title+'」を'+(d.archived?'通常の資料一覧に戻しますか？':'アーカイブ保存しますか？\nファイルと変更履歴は残ります。')))return;
- saving=true;try{await call({action:'save',document:{...clean(d),archived:!d.archived},revision:d.revision,mutationId:crypto.randomUUID()});await load();}
- catch(e){$('status').className='error';$('status').textContent=e.message;}finally{saving=false;}
+ saving=true;$('archiveStatus').textContent='';try{await call({action:'save',document:{...clean(d),archived:!d.archived},revision:d.revision,mutationId:crypto.randomUUID()});await load();if($('archiveDialog').open){$('archiveStatus').className='success';$('archiveStatus').textContent='通常の資料一覧へ復元しました。';}}
+ catch(e){$('status').className='error';$('status').textContent=e.message;if($('archiveDialog').open){$('archiveStatus').className='error';$('archiveStatus').textContent=e.message;}}finally{saving=false;}
 }
 function askDelete(d){
  if(actor.level!==4||saving||!d.archived)return;pendingDelete=d;
@@ -219,7 +240,7 @@ async function confirmDelete(){
  try{
   await call({action:'delete',id:d.id,revision:d.revision,confirm:true});
   $('deleteDialog').close();pendingDelete=null;setFolded(d,false);await load();
-  $('status').className='success';$('status').textContent='資料を完全削除しました。';
+  $('status').className='success';$('status').textContent='資料を完全削除しました。';if($('archiveDialog').open){$('archiveStatus').className='success';$('archiveStatus').textContent='資料を完全削除しました。';}
  }catch(e){$('deleteStatus').textContent=e.message;await load();}
  finally{saving=false;$('deleteConfirm').disabled=false;$('deleteCancel').disabled=false;$('deleteClose').disabled=false;}
 }
@@ -246,6 +267,7 @@ async function history(d){
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginButton').disabled=true;$('loginError').textContent='';try{const v=await StepStaffAuth.login($('code').value.trim(),$('password').value);session=v.gradeSessionToken||v.systemPortalSessionToken;if(!session)throw new Error('ログイン情報を確認してください。');if(v.gradeSessionToken)await StepStaffAuth.persist(v.gradeSessionToken);localStorage.setItem('stepStaffAppAuth',JSON.stringify({code:v.code||$('code').value.trim(),name:v.name||'',permissionLevel:v.permissionLevel,gradeSessionToken:v.gradeSessionToken||'',systemPortalSessionToken:v.systemPortalSessionToken||''}));$('password').value='';await load();}catch(e){$('loginError').textContent=e.message;}finally{$('loginButton').disabled=false;}});
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
+$('openArchive').addEventListener('click',openArchive);$('archiveClose').addEventListener('click',()=>$('archiveDialog').close());$('archiveSearch').addEventListener('input',renderArchive);
 $('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
 for(const [value,[label]] of Object.entries(CARD_COLORS)){$('cardColorSelect').add(new Option(label,value));}
 $('cardNameInput').addEventListener('input',updatePreview);$('cardColorSelect').addEventListener('change',updatePreview);
