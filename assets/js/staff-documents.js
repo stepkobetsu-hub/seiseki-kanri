@@ -6,7 +6,7 @@ import {matchesSearch} from './staff-documents-search.mjs?v=20261217-custom';
 const endpoint='https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1';
 const categories=['季節講習','模試','学習資料','進路資料','教室案内','申込書・届出','講師','その他'],grades=['小学生','中1','中2','中3','高校生','保護者','講師'];
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
-let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false,pendingDelete=null,cardAppearance=new Map(),customOrder=[],appearanceDoc=null,draggedId=null;
+let actor=null,documents=[],editing=null,draft=null,saving=false,uploaded=[],retained=[],mutation=null,session='',folded=new Set(),foldedActor='',linkHandled=false,pendingDelete=null,cardAppearance=new Map(),customOrder=[],appearanceDoc=null,draggedId=null,favoriteOverrides=new Map(),viewedDocuments=new Set();
 const year=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo'}));const academic=year.getFullYear()-(year.getMonth()<3?1:0);
 function options(id,values){const el=$(id);for(const value of values){const o=node('option',value);o.value=value;el.append(o);}}
 options('filterCategory',categories);options('docCategory',categories);options('filterGrade',grades);
@@ -36,29 +36,40 @@ function fileLabel(file){return fileTypes[fileExt(file?.name)]||'ファイル';}
 function isPdf(file){return fileExt(file?.name)==='pdf';}
 function size(n){return (n/1024/1024).toFixed(1)+'MB';}
 function button(text,fn,cls='button'){const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;}
+function isFavorite(d){return favoriteOverrides.get(d.id)??Boolean(d.pinned);}
+// 登録済みの旧資料は一律 NEW にせず、この機能の開始日以降の新規登録を対象にする。
+const NEW_SINCE=Date.parse('2026-12-23T00:00:00+09:00');
+function registeredAt(d){return Date.parse(d.created_at||d.updated_at)||0;}
+function isNew(d){return registeredAt(d)>=NEW_SINCE&&!viewedDocuments.has(d.id);}
+function newBadge(){return node('span','NEW','tag newtag');}
+function markViewed(d){if(viewedDocuments.has(d.id))return;viewedDocuments.add(d.id);saveLayout();render();}
+function toggleFavorite(d){const on=!isFavorite(d);favoriteOverrides.set(d.id,on);saveLayout();if(on&&folded.has(d.id))setFolded(d,false);else render();if($('orderDialog').open)renderOrder();}
+function favoriteButton(d){const on=isFavorite(d),b=button(on?'♥':'♡',()=>toggleFavorite(d),'layouticon favoritebutton'+(on?' active':''));b.title=on?'お気に入りを解除':'お気に入りに登録';b.setAttribute('aria-label',displayTitle(d)+'：'+b.title);b.setAttribute('aria-pressed',String(on));return b;}
 function guideOrder(d){
- if(d.pinned&&d.category==='季節講習'&&d.title.includes('冬休み講習案内'))return d.campus==='大手町校'?0:d.campus==='神領校'?1:2;
+ if(isFavorite(d)&&d.category==='季節講習'&&d.title.includes('冬休み講習案内'))return d.campus==='大手町校'?0:d.campus==='神領校'?1:2;
  return 2;
 }
 function filesOf(d){return Array.isArray(d.files)?d.files:(d.file?[{...d.file,id:d.current_file_id||d.file_id}]:[]);}
 function defaultDocuments(){
- return documents.slice().sort((a,b)=>Number(b.pinned)-Number(a.pinned)||guideOrder(a)-guideOrder(b)||b.updated_at.localeCompare(a.updated_at)||a.id.localeCompare(b.id));
+ return documents.slice().sort((a,b)=>Number(isFavorite(b))-Number(isFavorite(a))||(isFavorite(a)&&isFavorite(b)?guideOrder(a)-guideOrder(b):0)||registeredAt(b)-registeredAt(a)||a.id.localeCompare(b.id));
 }
 function orderedDocuments(){
- const defaults=defaultDocuments();if(!customOrder.length)return defaults;
- const byId=new Map(defaults.map(d=>[d.id,d]));return mergeOrder(customOrder,defaults.map(d=>d.id)).map(id=>byId.get(id));
+ const defaults=defaultDocuments(),favorites=defaults.filter(isFavorite),others=defaults.filter(d=>!isFavorite(d));
+ const byId=new Map(favorites.map(d=>[d.id,d]));return [...mergeOrder(customOrder,favorites.map(d=>d.id)).map(id=>byId.get(id)),...others];
 }
 function displayTitle(d){return cardAppearance.get(d.id)?.name||d.title;}
 function layoutKey(){return 'stepStaffDocumentsLayout:v1:'+actor.code;}
 function loadLayout(){
- cardAppearance=new Map();customOrder=[];
+ cardAppearance=new Map();customOrder=[];favoriteOverrides=new Map();viewedDocuments=new Set();
  try{const raw=JSON.parse(localStorage.getItem(layoutKey())||'{}');
   customOrder=Array.isArray(raw.order)?raw.order.filter(id=>typeof id==='string'):[];
+  if(Array.isArray(raw.favorites))for(const pair of raw.favorites){if(Array.isArray(pair)&&typeof pair[0]==='string'&&typeof pair[1]==='boolean')favoriteOverrides.set(pair[0],pair[1]);}
+  if(Array.isArray(raw.viewed))viewedDocuments=new Set(raw.viewed.filter(id=>typeof id==='string'));
   if(Array.isArray(raw.appearance))for(const pair of raw.appearance){if(Array.isArray(pair)&&typeof pair[0]==='string'){const a=sanitizeAppearance(pair[1]);if(a.name||a.color)cardAppearance.set(pair[0],a);}}
  }catch{}
 }
 function saveLayout(){
- try{localStorage.setItem(layoutKey(),JSON.stringify({order:customOrder,appearance:[...cardAppearance]}));return true;}
+ try{localStorage.setItem(layoutKey(),JSON.stringify({order:customOrder,appearance:[...cardAppearance],favorites:[...favoriteOverrides],viewed:[...viewedDocuments]}));return true;}
  catch{$('status').className='error';$('status').textContent='端末にカード設定を保存できませんでした。';return false;}
 }
 function applyAppearance(el,d){
@@ -82,11 +93,12 @@ function saveAppearance(e){
  saveLayout();$('appearanceDialog').close();render();if($('orderDialog').open)renderOrder();
 }
 function resetAppearance(){if(!appearanceDoc)return;$('cardNameInput').value='';$('cardColorSelect').value='';updatePreview();}
-function orderIds(){return orderedDocuments().map(d=>d.id);}
+function orderIds(){return orderedDocuments().filter(isFavorite).map(d=>d.id);}
 function setOrder(ids){customOrder=ids;saveLayout();render();if($('orderDialog').open)renderOrder();}
 function orderMove(id,delta){setOrder(moveBy(orderIds(),id,delta));}
 function dropOn(id){if(draggedId&&draggedId!==id)setOrder(moveTo(orderIds(),draggedId,id));draggedId=null;document.querySelectorAll('.drop-target').forEach(el=>el.classList.remove('drop-target'));}
 function bindDragTarget(el,d){
+ if(!isFavorite(d))return;
  el.addEventListener('dragover',e=>{if(!draggedId||draggedId===d.id)return;e.preventDefault();e.dataTransfer.dropEffect='move';el.classList.add('drop-target');});
  el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget))el.classList.remove('drop-target');});
  el.addEventListener('drop',e=>{if(!draggedId)return;e.preventDefault();dropOn(d.id);});
@@ -101,16 +113,17 @@ function appearanceButton(d){
 }
 function openOrder(){renderOrder();if(!$('orderDialog').open)$('orderDialog').showModal();}
 function renderOrder(){
- const list=$('orderList'),ordered=orderedDocuments();list.replaceChildren();
+ const list=$('orderList'),ordered=orderedDocuments().filter(isFavorite);list.replaceChildren();
+ if(!ordered.length)list.append(node('li','♡ を押してお気に入りに登録すると、ここで並べ替えできます。','muted'));
  for(let i=0;i<ordered.length;i++){
   const d=ordered[i],row=node('li','','orderrow'),info=node('div','','ordername');info.append(node('strong',displayTitle(d)));
   if(d.archived||folded.has(d.id))info.append(node('span',d.archived?'アーカイブ':'しまった資料','muted'));
   const actions=node('div','','orderactions'),up=button('↑',()=>orderMove(d.id,-1),'button small'),down=button('↓',()=>orderMove(d.id,1),'button small'),top=button('最上段',()=>orderMove(d.id,-ordered.length),'button small');
   up.setAttribute('aria-label',displayTitle(d)+'を上へ');down.setAttribute('aria-label',displayTitle(d)+'を下へ');top.setAttribute('aria-label',displayTitle(d)+'を最上段へ');
   up.disabled=top.disabled=i===0;down.disabled=i===ordered.length-1;
-  actions.append(up,down,top,appearanceButton(d));row.append(dragHandle(d),info,actions);applyAppearance(row,d);bindDragTarget(row,d);list.append(row);
+  actions.append(up,down,top,favoriteButton(d),appearanceButton(d));row.append(dragHandle(d),info,actions);applyAppearance(row,d);bindDragTarget(row,d);list.append(row);
  }
- $('orderMode').textContent=customOrder.length?'手動並べ替えで表示中':'お気に入り・更新日時順で表示中';
+ $('orderMode').textContent='お気に入り（'+ordered.length+'件）の並べ替え';
 }
 function loadFolded(){if(foldedActor===actor.code)return;foldedActor=actor.code;loadLayout();try{folded=new Set(JSON.parse(localStorage.getItem('stepStaffDocumentsFolded:'+actor.code)||'[]'));}catch{folded=new Set();}}
 function setFolded(d,on){if(on)folded.add(d.id);else folded.delete(d.id);try{localStorage.setItem('stepStaffDocumentsFolded:'+actor.code,JSON.stringify([...folded]));}catch{}render();}
@@ -128,14 +141,14 @@ function attachmentRow(d,f,highlight=false){
 }
 function deleteButton(d){return button(d.deleting?'削除を再試行':'完全削除',()=>askDelete(d),'textbutton dangertext');}
 function card(d){
- const f=filesOf(d),a=node('article','','document'+(d.pinned?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
- if(d.pinned)tags.append(node('span','★','tag gold'));if(d.archived)tags.append(node('span','アーカイブ','tag past'));
+ const f=filesOf(d),a=node('article','','document'+(isFavorite(d)?' pinned':'')+(d.archived?' archived':'')),tags=node('div','','tags');
+ if(isNew(d))tags.append(newBadge());if(d.archived)tags.append(node('span','アーカイブ','tag past'));
  for(const t of [d.category,d.campus,d.academic_year])tags.append(node('span',t,'tag '+(t==='大手町校'?'otemachi':t==='神領校'?'jinryo':'')));
- const controls=node('span','','cardcontrols');controls.append(dragHandle(d),appearanceButton(d));tags.append(controls);a.append(tags,node('h3',displayTitle(d)));a.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
+ const controls=node('span','','cardcontrols');controls.append(favoriteButton(d));if(isFavorite(d))controls.append(dragHandle(d));controls.append(appearanceButton(d));tags.append(controls);a.append(tags,node('h3',displayTitle(d)));a.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
  if(d.deleting){a.append(node('p','完全削除の処理中です。','deletepending'));if(actor.level===4&&d.archived)a.append(deleteButton(d));return a;}
  if(d.description)a.append(node('p',d.description,'description clamp2'));
  a.append(node('div',f.length+'件の添付 ／ '+[...new Set(f.map(fileLabel))].join('・')+' ／ 第'+d.revision+'版','metadata'));
- const actions=node('div','','actions');actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null),button('しまう',()=>setFolded(d,true),'button small'));a.append(actions);
+ const actions=node('div','','actions'),fold=button('しまう',()=>setFolded(d,true),'button small');if(isFavorite(d)){fold.disabled=true;fold.title='お気に入りを解除するとしまえます';}actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null),fold);a.append(actions);
  const edits=node('div','','editactions');edits.append(button('変更履歴',()=>history(d),'textbutton'));
  if(actor.level>=3)edits.append(button('編集',()=>edit(d),'textbutton'),button(d.archived?'復元':'アーカイブ保存',()=>archive(d),'textbutton'));
  if(actor.level===4&&d.archived)edits.append(deleteButton(d));a.append(edits);return a;
@@ -143,7 +156,7 @@ function card(d){
 function tinyCard(d){
  const a=node('article','','tinycard'+(d.archived?' archived':''));
  const launch=button('',()=>details(d),'tinylaunch');launch.append(node('span','📁','tinyicon'),node('span',displayTitle(d),'tinytitle'));launch.title=d.title;applyAppearance(a,d);bindDragTarget(a,d);
- a.append(launch,button('戻す',()=>setFolded(d,false),'textbutton'));return a;
+ if(isNew(d))launch.append(newBadge());a.append(launch,favoriteButton(d),button('戻す',()=>setFolded(d,false),'textbutton'));return a;
 }
 function searchDocument(d,query){return matchesSearch(query,[d.title,displayTitle(d),d.description,d.search_reading,d.category,d.campus,d.academic_year,...d.grades,...filesOf(d).map(f=>f.name)]);}
 function archiveDocuments(){return orderedDocuments().filter(d=>d.archived);}
@@ -157,7 +170,7 @@ function renderArchive(){
   const row=node('article','','archiverow'),info=node('div','','archiveinfo'),actions=node('div','','archiveactions');
   applyAppearance(row,d);
   if(d.deleting){info.append(node('strong',displayTitle(d),'archivetitle'),node('p','完全削除の処理中です。','deletepending'));}
-  else{const title=button(displayTitle(d),()=>details(d),'archivetitle archiveopen');title.title=d.title;info.append(title,node('div',[d.category,d.campus,d.academic_year,filesOf(d).length+'件の添付','第'+d.revision+'版'].join(' ／ '),'muted'));actions.append(button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null));if(actor.level>=3)actions.append(button('復元',()=>archive(d),'button small'));}
+  else{const title=button(displayTitle(d),()=>details(d),'archivetitle archiveopen');title.title=d.title;info.append(title);if(isNew(d))info.append(newBadge());info.append(node('div',[d.category,d.campus,d.academic_year,filesOf(d).length+'件の添付','第'+d.revision+'版'].join(' ／ '),'muted'));actions.append(favoriteButton(d),button('資料を見る',()=>details(d),'button primary small'),copyButton(d,null));if(actor.level>=3)actions.append(button('復元',()=>archive(d),'button small'));}
   if(actor.level===4)actions.append(deleteButton(d));
   row.append(info,actions);list.append(row);
  }
@@ -168,8 +181,8 @@ function openArchive(){
 function render(){
  const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
  const filtered=orderedDocuments().filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&searchDocument(d,query));
- $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('listOrderLabel').textContent=customOrder.length?'手動並べ替え':'お気に入り → 更新が新しい順';$('documentList').replaceChildren();$('foldedList').replaceChildren();
- const main=filtered.filter(d=>d.deleting||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&folded.has(d.id));
+ $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('listOrderLabel').textContent='♥ お気に入り → 新規登録が新しい順';$('documentList').replaceChildren();$('foldedList').replaceChildren();
+ const main=filtered.filter(d=>d.deleting||isFavorite(d)||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&!isFavorite(d)&&folded.has(d.id));
  $('foldedList').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
  for(const d of main)$('documentList').append(card(d));for(const d of small)$('foldedList').append(tinyCard(d));
  if(!filtered.length)$('documentList').append(node('div','該当する資料がありません。検索条件を変えるか、「アーカイブ一覧」をお試しください。','empty'));
@@ -193,6 +206,7 @@ async function details(d,fileId=null){
   const bulk=button('PDF一括ダウンロード（'+pdfs.length+'件）',()=>downloadMergedPDF(d,pdfs,bulk,status),'button primary small');
   $('detailActions').prepend(bulk,status);
  }
+ markViewed(d);
 }
 async function followLink(){if(linkHandled)return;const q=new URLSearchParams(location.search),id=q.get('document');if(!id)return;linkHandled=true;const d=documents.find(x=>x.id===id);if(!d){$('status').className='error';$('status').textContent='リンク先の資料が見つかりません。';return;}await details(d,q.get('file'));}
 function setBusy(value){saving=value;for(const el of $('documentForm').elements)el.disabled=value;$('closeEdit').disabled=value;}
