@@ -187,6 +187,12 @@ async function details(d,fileId=null){
   catch(e){$('detailFiles').textContent=e.message;return;}
  }
  $('detailFiles').replaceChildren();for(const f of files)$('detailFiles').append(attachmentRow(d,f,f.id===fileId));
+ const pdfs=files.filter(isPdf);
+ if(pdfs.length>1){
+  const status=node('span','','muted');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const bulk=button('PDF一括ダウンロード（'+pdfs.length+'件）',()=>downloadMergedPDF(d,pdfs,bulk,status),'button primary small');
+  $('detailActions').prepend(bulk,status);
+ }
 }
 async function followLink(){if(linkHandled)return;const q=new URLSearchParams(location.search),id=q.get('document');if(!id)return;linkHandled=true;const d=documents.find(x=>x.id===id);if(!d){$('status').className='error';$('status').textContent='リンク先の資料が見つかりません。';return;}await details(d,q.get('file'));}
 function setBusy(value){saving=value;for(const el of $('documentForm').elements)el.disabled=value;$('closeEdit').disabled=value;}
@@ -281,6 +287,23 @@ async function openPreview(d,f){
  }catch(e){if(request===previewRequest&&dialog.open){$('previewStatus').className='error';$('previewStatus').textContent='簡易プレビューを表示できませんでした。Officeアプリで開くか、ダウンロードしてください。';}}
 }
 function filename(d,name){return (name||d.title||'資料').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');}
+async function downloadMergedPDF(d,files,b,status){
+ if(b.disabled)return;
+ b.disabled=true;status.className='muted';status.textContent='PDFを準備しています…';
+ try{
+  const {mergePDFs}=await import('./staff-documents-merge.mjs?v=20261223');
+  const merged=await mergePDFs(files,async(f)=>{
+   const v=await call({action:'open',id:d.id,fileId:f.id});
+   const response=await fetch(v.url,{cache:'no-store'});
+   if(!response.ok)throw new Error('資料を取得できませんでした。');
+   return await response.arrayBuffer();
+  },(i,total)=>{status.textContent='PDFを結合しています…（'+i+'／'+total+'）';});
+  const url=URL.createObjectURL(new Blob([merged],{type:'application/pdf'})),a=document.createElement('a');
+  a.href=url;a.download=filename(d,(d.title||'資料')+'_一括.pdf');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  status.textContent='PDFのダウンロードを開始しました。';
+ }catch(e){status.className='error';status.textContent=e.message||'PDFを結合できませんでした。個別ダウンロードをお試しください。';}
+ finally{b.disabled=false;}
+}
 async function openFile(d,fileId,mode){
  const popup=mode==='download'?null:window.open('about:blank','_blank');if(popup){popup.opener=null;popup.document.title=d.title;popup.document.body.textContent='PDFを準備しています…';}
  try{
