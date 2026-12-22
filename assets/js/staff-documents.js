@@ -180,7 +180,9 @@ function openArchive(){
 }
 function render(){
  const query=$('search').value,category=$('filterCategory').value,campus=$('filterCampus').value,y=$('filterYear').value,g=$('filterGrade').value;
- const filtered=orderedDocuments().filter(d=>(!d.archived||$('showPast').checked||d.deleting)&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&searchDocument(d,query));
+ const searching=Boolean(query.trim()||category||campus||y||g);
+ const includeArchived=searching&&$('showPast').checked;
+ const filtered=orderedDocuments().filter(d=>(!d.archived||includeArchived||(!searching&&d.deleting))&&(!category||category===d.category)&&(!campus||d.campus==='共通'||campus===d.campus)&&(!y||y===d.academic_year)&&(!g||!d.grades.length||d.grades.includes(g))&&searchDocument(d,query));
  $('resultCount').textContent='資料一覧（'+filtered.length+'件）';$('listOrderLabel').textContent='♥ お気に入り → 新規登録が新しい順';$('documentList').replaceChildren();$('foldedList').replaceChildren();
  const main=filtered.filter(d=>d.deleting||isFavorite(d)||!folded.has(d.id)),small=filtered.filter(d=>!d.deleting&&!isFavorite(d)&&folded.has(d.id));
  $('foldedList').hidden=!small.length;$('foldedCount').textContent='しまった資料（'+small.length+'件）';
@@ -342,7 +344,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBu
 for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade','showPast'])$(id).addEventListener(id==='search'?'input':'change',render);
 $('previewClose').addEventListener('click',()=>$('previewDialog').close());$('previewDialog').addEventListener('close',()=>{previewRequest++;$('previewNative').removeAttribute('href');$('previewContent').replaceChildren();});
 $('openArchive').addEventListener('click',openArchive);$('archiveClose').addEventListener('click',()=>$('archiveDialog').close());$('archiveSearch').addEventListener('input',renderArchive);
-$('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=false;render();});
+$('clearFilters').addEventListener('click',()=>{for(const id of ['search','filterCategory','filterCampus','filterYear','filterGrade'])$(id).value='';$('showPast').checked=true;render();});
 for(const [value,[label]] of Object.entries(CARD_COLORS)){$('cardColorSelect').add(new Option(label,value));}
 $('cardNameInput').addEventListener('input',updatePreview);$('cardColorSelect').addEventListener('change',updatePreview);
 $('appearanceForm').addEventListener('submit',saveAppearance);$('appearanceReset').addEventListener('click',resetAppearance);$('appearanceClose').addEventListener('click',()=>$('appearanceDialog').close());$('appearanceCancel').addEventListener('click',()=>$('appearanceDialog').close());$('appearanceDialog').addEventListener('close',()=>appearanceDoc=null);
