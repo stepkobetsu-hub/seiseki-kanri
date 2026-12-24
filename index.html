@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261217-minecraft-education-card -->
+<!-- staff-app-version:20261224-home-layout-sync -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -550,6 +550,11 @@ textarea{
 .cardSortListActions button:focus-visible,.cardSortDialogHeader button:focus-visible,.cardSortOpen:focus-visible{
   outline:3px solid #e3a008;outline-offset:1px;
 }
+.cardSyncBar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:7px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--white);font-size:12px;color:var(--muted)}
+.cardSyncBar #layoutSyncStatus{flex:1;min-width:150px}
+.cardSyncBar .portalBtn{font-size:12px;padding:6px 10px;min-height:30px}
+.cardSyncBar [hidden]{display:none!important}
+.cardSyncBar[data-state="conflict"]{border-color:#e2aa55}
 .cardSortStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .featured-documents{--tile-surface:#fff7df;--tile-edge:#efdca4;--tile-icon:#faeac0;--tile-ink:#745521}
@@ -741,6 +746,13 @@ textarea{
       </form>
       <p id="cardSearchResult" class="cardSearchResult" role="status" hidden></p>
       <p id="cardSortHint" class="cardSortHint">カードはドラッグで移動できます。スマホでは右上の「⠿」を使います。</p>
+    </div>
+    <div class="cardSyncBar" id="layoutSyncBar" data-state="idle">
+      <span id="layoutSyncStatus" role="status" aria-live="polite">設定の同期を確認しています…</span>
+      <button type="button" class="portalBtn" id="layoutSyncNow">今すぐ同期</button>
+      <button type="button" class="portalBtn" id="layoutUseRemote" hidden>共有設定を読み込む</button>
+      <button type="button" class="portalBtn" id="layoutUseLocal" hidden>このブラウザを優先</button>
+      <button type="button" class="portalBtn" id="layoutUseBackup" hidden>このブラウザの旧設定を共有</button>
     </div>
     <dialog id="cardSortDialog" class="cardSortDialog" aria-labelledby="cardSortTitle">
       <form method="dialog">
@@ -1307,6 +1319,7 @@ function showStaffHome(name, permissionLevel){
 }
 
 async function staffLogout(){
+  window.StepCardSort?.stop?.();
   const saved = getSavedStaffAuth();
   const token = saved?.gradeSessionToken || saved?.systemPortalSessionToken;
   if (token) {
@@ -1432,6 +1445,7 @@ async function saveAdminQrData(){
   }
 }
 </script>
+<script src="assets/js/staff-home-layout-sync.js?v=20261224-1"></script>
 <script>
 
 (() => {
@@ -1495,6 +1509,8 @@ async function saveAdminQrData(){
   let storageKey = '';
   let stashKey = '';
   let appearanceKey = '';
+  let themeKey = '';
+  let priorityKey = '';
   let editingSlot = null;
   let drag = null;
   let suppressDragClick = false;
@@ -1504,16 +1520,90 @@ async function saveAdminQrData(){
   status.setAttribute('aria-live', 'polite');
   grid.before(status);
 
-  themeSelect.value = document.documentElement.dataset.theme || 'cute';
-  themeMeta.content = themeColors[themeSelect.value];
-  themeSelect.addEventListener('change', () => {
-    const theme = themeSelect.value;
-    document.documentElement.dataset.theme = theme;
-    themeMeta.content = themeColors[theme];
+  const syncBar = document.getElementById('layoutSyncBar');
+  const syncStatus = document.getElementById('layoutSyncStatus');
+  const syncNow = document.getElementById('layoutSyncNow');
+  const syncRemote = document.getElementById('layoutUseRemote');
+  const syncLocal = document.getElementById('layoutUseLocal');
+  const syncBackup = document.getElementById('layoutUseBackup');
+  function syncFeedback(info) {
+    const {state,updatedAt,hasBackup,conflict}=info;
+    syncBar.dataset.state=state;
+    const when=updatedAt?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(updatedAt)):'';
+    syncStatus.textContent=({
+      idle:'ブラウザ間の設定同期',loading:'共有設定を確認中…',saving:'設定を共有保存中…',
+      synced:'✓ 共有済み'+(when?'（'+when+'）':''),empty:'共有設定なし（変更すると同期します）',
+      offline:'同期できませんでした。このブラウザの設定は保持しています。',auth:'同期するには再ログインしてください。',
+      conflict:'別のブラウザで設定が更新されました。どちらを使うか選んでください。'
+    })[state]||'設定を確認中…';
+    syncNow.disabled=state==='loading'||state==='saving';
+    syncRemote.hidden=syncLocal.hidden=!conflict;
+    syncBackup.hidden=!hasBackup||conflict;
+  }
+  async function layoutRequest(token,action) {
+    const response=await fetch('https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-home-layout-v1',{
+      method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({...action,token}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(45000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(response.status===409&&data.code==='CONFLICT')return {conflict:true,current:data.current};
+    if(!response.ok||data.success!==true){const error=new Error('同期に失敗しました。');error.authRequired=[401,403].includes(response.status);throw error;}
+    return data;
+  }
+  function applyTheme(theme) {
+    if(!Object.hasOwn(themeColors,theme))theme='cute';
+    document.documentElement.dataset.theme=theme;themeMeta.content=themeColors[theme];themeSelect.value=theme;
+    try{localStorage.setItem('stepStaffAppTheme:v1',theme);if(themeKey)localStorage.setItem(themeKey,theme);}catch{}
+  }
+  function captureLayout() {
+    const known=new Set(slots.map(slot=>slot.dataset.cardKey));
+    return {order:order(),stashed:[...stashed].filter(key=>known.has(key)),appearance:[...appearance].filter(([key,a])=>known.has(key)&&colors.has(a?.color)&&icons.has(a?.icon)).map(([key,a])=>[key,{color:a.color,icon:a.icon,name:String(a.name||'').slice(0,48)}]),theme:themeSelect.value||'cute'};
+  }
+  function applySharedLayout(layout) {
+    if(!layout||!storageKey)return;
+    const known=new Set(slots.map(slot=>slot.dataset.cardKey));
+    const migration=key=>key==='timetable.html'?'timetableSheetCard':key;
+    appearance.clear();
+    for(const [raw,a] of layout.appearance||[]){
+      const key=migration(raw);
+      if(known.has(key)&&colors.has(a?.color)&&icons.has(a?.icon))appearance.set(key,{color:a.color,icon:a.icon,name:String(a.name||'').slice(0,48)});
+    }
+    slots.forEach(applyAppearance);
+    stashed.clear();
+    for(const raw of layout.stashed||[]){const key=migration(raw);if(known.has(key))stashed.add(key);}
+    slots.forEach(syncSlotVisibility);
+    applyOrder((layout.order||[]).map(migration));
+    applyTheme(layout.theme);
+    // Preserve the shared layout in this browser as an offline cache. New
+    // cards still append automatically; permissions are never changed.
     try {
-      localStorage.setItem('stepStaffAppTheme:v1', theme);
-    } catch (error) { /* Keep the theme for the current visit. */ }
-    renderStash();
+      localStorage.setItem(storageKey,JSON.stringify(order()));
+      localStorage.setItem(stashKey,JSON.stringify([...stashed]));
+      localStorage.setItem(appearanceKey,JSON.stringify([...appearance]));
+      localStorage.setItem(priorityKey,'1');
+    } catch {}
+    renderStash();if(dialog.open)renderSortList();
+  }
+  const layoutSync=window.StepStaffHomeLayoutSync?.create({
+    request:layoutRequest,capture:captureLayout,apply:applySharedLayout,status:syncFeedback,
+    uuid:()=>crypto.randomUUID(),
+    read:code=>JSON.parse(localStorage.getItem('stepStaffAppLayoutSync:v1:'+code)||'null'),
+    write:(code,meta)=>localStorage.setItem('stepStaffAppLayoutSync:v1:'+code,JSON.stringify(meta))
+  })||{start(){syncStatus.textContent='このブラウザに保存（同期機能の読み込みに失敗）';},stop(){},changed(){},sync(){},useRemote(){},useLocal(){},useBackup(){}};
+  syncNow.addEventListener('click',()=>layoutSync.sync());
+  syncRemote.addEventListener('click',()=>layoutSync.useRemote());
+  syncLocal.addEventListener('click',()=>{if(confirm('このブラウザの設定で共有設定を更新しますか？'))layoutSync.useLocal();});
+  syncBackup.addEventListener('click',()=>{if(confirm('初回同期前のこのブラウザの設定を復元し、共有設定として保存しますか？'))layoutSync.useBackup();});
+  window.addEventListener('online',()=>layoutSync.sync());
+  window.addEventListener('focus',()=>{if(!document.hidden)layoutSync.sync();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)layoutSync.sync();});
+  // Keep already-open visible browsers in sync without a rapid polling loop.
+  setInterval(()=>{if(!document.hidden&&!drag&&!appearanceDialog.open&&!dialog.open)layoutSync.sync();},120000);
+
+  themeSelect.value=document.documentElement.dataset.theme||'cute';
+  themeMeta.content=themeColors[themeSelect.value];
+  themeSelect.addEventListener('change',()=>{
+    applyTheme(themeSelect.value);renderStash();layoutSync.changed();
   });
 
   document.getElementById('openHomeQr').addEventListener('click', () => {
@@ -1599,6 +1689,7 @@ async function saveAdminQrData(){
     } catch (error) {
       status.textContent = 'カードの外観を保存できませんでした。';
     }
+    layoutSync.changed();
   });
   document.getElementById('closeCardAppearance').addEventListener('click', () => appearanceDialog.close());
   appearanceDialog.addEventListener('close', () => { editingSlot = null; });
@@ -1766,6 +1857,7 @@ async function saveAdminQrData(){
       } catch (error) {
         feedback.textContent = '変更を保存できませんでした。';
       }
+      layoutSync.changed();
       if (hide) {
         const remaining = candidates();
         const next = remaining[Math.min(index, remaining.length - 1)];
@@ -1902,13 +1994,21 @@ async function saveAdminQrData(){
     } catch (error) {
       feedback.textContent = 'カードを移動しました。並び順を保存できませんでした。';
     }
+    layoutSync.changed();
   }
   function restore(code) {
-    const nextStorageKey = prefix + (code || 'default');
-    if (storageKey !== nextStorageKey) searchInput.value = '';
-    storageKey = nextStorageKey;
-    stashKey = stashPrefix + (code || 'default');
-    appearanceKey = 'stepStaffAppCardAppearance:v1:' + (code || 'default');
+    code=String(code||'');
+    const auth=getSavedStaffAuth(),token=auth?.gradeSessionToken||auth?.systemPortalSessionToken;
+    const nextStorageKey=prefix+(code||'default');
+    if(storageKey===nextStorageKey){
+      slots.forEach(syncSlotVisibility);renderStash();
+      layoutSync.start({code,token,legacy:captureLayout(),hasLegacy:false});return;
+    }
+    searchInput.value='';
+    storageKey=nextStorageKey;stashKey=stashPrefix+(code||'default');
+    appearanceKey='stepStaffAppCardAppearance:v1:'+(code||'default');
+    themeKey='stepStaffAppTheme:v2:'+(code||'default');
+    priorityKey=priorityRevision+(code||'default');
     const oldTimetableKey = 'timetable.html';
     const timetableKey = 'timetableSheetCard';
     let keys = [];
@@ -1954,7 +2054,19 @@ async function saveAdminQrData(){
       } catch (error) { /* Keep the migrated state for the current visit. */ }
     }
     slots.forEach(syncSlotVisibility);
-    const priorityKey = priorityRevision + (code || 'default');
+    const knownBefore=new Set(slots.map(slot=>slot.dataset.cardKey));
+    const retainedKeys=keys.filter(key=>knownBefore.has(key));
+    const retainedSet=new Set(retainedKeys);
+    const defaultRetained=slots.map(slot=>slot.dataset.cardKey).filter(key=>retainedSet.has(key));
+    const customOrder=JSON.stringify(retainedKeys)!==JSON.stringify(defaultRetained);
+    let legacyTheme='cute';
+    try{
+      const own=localStorage.getItem(themeKey),old=localStorage.getItem('stepStaffAppTheme:v1');
+      if(Object.hasOwn(themeColors,own))legacyTheme=own;
+      else if((keys.length||appearance.size||stashed.size)&&Object.hasOwn(themeColors,old))legacyTheme=old;
+    }catch{}
+    const hasLegacy=customOrder||appearance.size>0||stashed.size>0||legacyTheme!=='cute';
+    applyTheme(legacyTheme);
     let promote = true;
     try { promote = localStorage.getItem(priorityKey) !== '1'; } catch (error) {}
     if (promote) {
@@ -1971,6 +2083,7 @@ async function saveAdminQrData(){
         if (promote) localStorage.setItem(priorityKey, '1');
       } catch (error) { /* The main tools still appear first when storage is unavailable. */ }
     }
+    layoutSync.start({code,token,legacy:captureLayout(),hasLegacy});
   }
   function updateDropTarget(x, y) {
     const item = document.elementFromPoint(x, y)?.closest(drag.selector);
@@ -2096,7 +2209,7 @@ async function saveAdminQrData(){
   }
   grid.addEventListener('keydown', moveWithKey);
   list.addEventListener('keydown', moveWithKey);
-  window.StepCardSort = { restore };
+  window.StepCardSort = { restore, stop(){layoutSync.stop();storageKey=stashKey=appearanceKey=themeKey=priorityKey='';} };
 })();
 </script>
 </body>
