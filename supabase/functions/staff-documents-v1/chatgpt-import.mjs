@@ -40,7 +40,7 @@ export async function chatgptUpload(form,findGrant,uploadWithLease){
  const fileId=uuid(form.get('fileId')),expected=grant.files.find(x=>x.id===fileId),file=form.get('file');
  if(!expected||!(file instanceof File)||file.size!==expected.size||file.name!==expected.name||
     await digest(new Uint8Array(await file.arrayBuffer()))!==expected.sha256)throw mismatch();
- const result=await uploadWithLease(form,IMPORT_ACTOR);
+ const result=await uploadWithLease(form,IMPORT_ACTOR,true);
  if(!sameFile(result?.file,expected,grant.doc.id))throw new AppError(409,'保存内容が許可されたファイルと一致しません。');
  return {success:true,file:{id:expected.id,name:expected.name,size:expected.size,sha256:expected.sha256}};
 }

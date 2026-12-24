@@ -1,5 +1,5 @@
 export const MAX_BYTES=20*1024*1024;
-export const FILE_TYPES=Object.freeze({"pdf":"application/pdf","xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","xls":"application/vnd.ms-excel","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","doc":"application/msword","pptx":"application/vnd.openxmlformats-officedocument.presentationml.presentation","ppt":"application/vnd.ms-powerpoint","csv":"text/csv"});
+export const FILE_TYPES=Object.freeze({"pdf":"application/pdf","xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","xls":"application/vnd.ms-excel","docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","doc":"application/msword","pptx":"application/vnd.openxmlformats-officedocument.presentationml.presentation","ppt":"application/vnd.ms-powerpoint","csv":"text/csv","zip":"application/zip"});
 const OFFICE_PARTS={xlsx:'xl/workbook.xml',docx:'word/document.xml',pptx:'ppt/presentation.xml'};
 const FILE_LIMIT_MESSAGE='ファイルは1点20MBまでです。';
 function fileExt(name){return String(name||'').match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase()||'';}
@@ -23,7 +23,35 @@ function officeZip(bytes,ext){
  }
  return i===limit&&names.has('[Content_Types].xml')&&names.has(OFFICE_PARTS[ext]);
 }
+// Generic ZIP archives are accepted only via a hash-bound administrator import.
+// Validate archive structure, reject encrypted entries, path traversal, symlinks,
+// unsupported compression and excessive expanded size. Never extract on server.
+function distributionZip(bytes){
+ if(bytes.length<22||!hasPrefix(bytes,[0x50,0x4b,3,4]))return false;
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),dec=new TextDecoder('utf-8',{fatal:true});
+ let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){
+  if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length){end=i;break;}
+ }
+ if(end<0||v.getUint16(end+4,true)||v.getUint16(end+6,true)||v.getUint16(end+8,true)!==v.getUint16(end+10,true))return false;
+ const count=v.getUint16(end+10,true),offset=v.getUint32(end+16,true),limit=offset+v.getUint32(end+12,true);
+ if(!count||count>2000||limit!==end)return false;
+ const names=new Set();let i=offset,total=0;
+ for(let j=0;j<count;j++){
+  if(i+46>limit||v.getUint32(i,true)!==0x02014b50)return false;
+  const flags=v.getUint16(i+8,true),method=v.getUint16(i+10,true),packed=v.getUint32(i+20,true),expanded=v.getUint32(i+24,true);
+  const len=v.getUint16(i+28,true),next=i+46+len+v.getUint16(i+30,true)+v.getUint16(i+32,true),local=v.getUint32(i+42,true);
+  if((flags&0x41)||![0,8].includes(method)||v.getUint16(i+34,true)||!len||next>limit||local+30>offset||v.getUint32(local,true)!==0x04034b50)return false;
+  if(v.getUint16(local+6,true)!==flags||v.getUint16(local+8,true)!==method)return false;
+  const localLen=v.getUint16(local+26,true),data=local+30+localLen+v.getUint16(local+28,true);
+  if(localLen!==len||data>offset||packed>offset-data||((v.getUint32(i+38,true)>>>16)&0xf000)===0xa000)return false;
+  let name;try{name=dec.decode(bytes.subarray(i+46,i+46+len));if(dec.decode(bytes.subarray(local+30,local+30+localLen))!==name)return false;}catch{return false;}
+  if(!name||name.startsWith('/')||/^[a-z]:/i.test(name)||name.includes('\\')||/[\u0000-\u001f\u007f]/.test(name)||name.split('/').some(p=>p==='..'||p==='.')||names.has(name))return false;
+  names.add(name);total+=expanded;if(total>100*1024*1024)return false;i=next;
+ }
+ return i===limit;
+}
 function validFile(bytes,ext){
+ if(ext==='zip')return distributionZip(bytes);
  if(ext==='pdf')return hasPrefix(bytes,[37,80,68,70,45]);
  if(Object.hasOwn(OFFICE_PARTS,ext))return officeZip(bytes,ext);
  if(['xls','doc','ppt'].includes(ext))return bytes.length>=512&&hasPrefix(bytes,[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]);
@@ -53,11 +81,11 @@ export function cleanDocument(p){
  if(!Array.isArray(p.grades)||p.grades.length>GRADES.length||p.grades.some(g=>!GRADES.includes(g))||typeof p.archived!=='boolean'||typeof p.pinned!=='boolean')throw new AppError(400,'対象学年と表示設定を確認してください。');
  return {id:p.id,title,category:p.category,campus:p.campus,academic_year:p.academic_year,grades:[...new Set(p.grades)].sort(),description,archived:p.archived,pinned:p.pinned,current_file_id:p.current_file_id,...fileFields};
 }
-export async function uploadDocument(form,actor,deps){
+export async function uploadDocument(form,actor,deps,{allowZip=false}={}){
  requireActor(actor,true);const documentId=uuid(form.get('documentId')),fileId=uuid(form.get('fileId')),file=form.get('file');
  if(!file||typeof file.arrayBuffer!=='function'||!file.size||file.size>MAX_BYTES)throw new AppError(413,FILE_LIMIT_MESSAGE);
  const ext=fileExt(file.name),mime=Object.hasOwn(FILE_TYPES,ext)?FILE_TYPES[ext]:null;
- if(!mime)throw new AppError(400,'PDF・Excel・Word・PowerPoint・CSVファイルを選択してください。');
+ if(!mime||(ext==='zip'&&(!allowZip||actor.code!=='chatgpt-import')))throw new AppError(400,'PDF・Excel・Word・PowerPoint・CSVファイルを選択してください。');
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(!bytes.length||bytes.length>MAX_BYTES)throw new AppError(413,FILE_LIMIT_MESSAGE);
  if(!validFile(bytes,ext))throw new AppError(400,'ファイルの内容と拡張子が一致しているか確認してください。');

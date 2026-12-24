@@ -17,7 +17,7 @@ async function fixture(){
   saved.push({d,hash});return {success:true,id:d.id,revision:1};
  }};
  const form=(f,index,t=token)=>{const d=new FormData();d.set('documentId',documentId);d.set('fileId',files[index].id);d.set('apiImportToken',t);d.set('file',f);return d;};
- const upload=(f,a)=>uploadDocument(f,a,deps);
+ const upload=(f,a,allowZip)=>uploadDocument(f,a,deps,{allowZip});
  const finalize=()=>chatgptFinalize({documentId,apiImportToken:token},find,deps);
  return {documentId,token,file1,file2,files,doc,row,find,stored,objects,saved,form,upload,finalize};
 }
@@ -50,4 +50,27 @@ test('incomplete save rejected; 2-file save and replay use existing core',async(
 test('grant cannot retarget file order or use unsafe filename',async()=>{
  const f=await fixture();f.row.metadata.files.reverse();await assert.rejects(importGrant(f.documentId,f.token,f.find),e=>e.status===400);
  f.row.metadata.files.reverse(); f.row.metadata.files[0].name='../確認用.pdf';await assert.rejects(importGrant(f.documentId,f.token,f.find),e=>e.status===400);
+});
+
+test('ZIP requires a hash-bound import grant; malformed archive rejected',async()=>{
+ const f=await fixture();
+ const zip=Uint8Array.from(Buffer.from('UEsDBBQAAAAIAORzmF3zIsJxDwAAAA0AAAAKAAAAUkVBRE1FLnR4dCtJLS5RSCxKzsgsS+UCAFBLAQIUAxQAAAAIAORzmF3zIsJxDwAAAA0AAAAKAAAAAAAAAAAAAACAAQAAAABSRUFETUUudHh0UEsFBgAAAAABAAEAOAAAADcAAAAAAA==','base64'));
+ const archive=new File([zip],'配布用.zip',{type:'application/zip'});
+ const meta=f.files[0];meta.name=archive.name;meta.size=archive.size;meta.sha256=await digest(zip);
+ // Even a normal privileged staff actor cannot use a ZIP upload.
+ await assert.rejects(f.upload(f.form(archive,0),{code:'1234',level:4},true),e=>e.status===400);
+ await assert.rejects(f.upload(f.form(archive,0),{code:'chatgpt-import',level:3},false),e=>e.status===400);
+ const r=await chatgptUpload(f.form(archive,0),f.find,f.upload);assert.equal(r.file.sha256,meta.sha256);
+ const f2=await fixture(), bad=new File([new Uint8Array([0x50,0x4b,3,4,0,0])],'不正.zip'),badMeta=f2.files[0];
+ badMeta.name=bad.name;badMeta.size=bad.size;badMeta.sha256=await digest(new Uint8Array(await bad.arrayBuffer()));
+ await assert.rejects(chatgptUpload(f2.form(bad,0),f2.find,f2.upload),e=>e.status===400);
+});
+
+test('ZIP path traversal is rejected even with a valid grant',async()=>{
+ const f=await fixture();
+ const bytes=Uint8Array.from(Buffer.from('UEsDBBQAAAAIAORzmF3zIsJxDwAAAA0AAAAOAAAALi4vb3V0c2lkZS50eHQrSS0uUUgsSs7ILEvlAgBQSwECFAMUAAAACADkc5hd8yLCcQ8AAAANAAAADgAAAAAAAAAAAAAAgAEAAAAALi4vb3V0c2lkZS50eHRQSwUGAAAAAAEAAQA8AAAAOwAAAAAA','base64'));
+ const file=new File([bytes],'不正パス.zip');const meta=f.files[0];
+ meta.name=file.name;meta.size=file.size;meta.sha256=await digest(bytes);
+ await assert.rejects(chatgptUpload(f.form(file,0),f.find,f.upload),e=>e.status===400);
+ assert.equal(f.stored.size,0);
 });

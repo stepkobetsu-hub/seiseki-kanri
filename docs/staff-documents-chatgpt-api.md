@@ -33,7 +33,7 @@ Endpoint: `https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents
 
 ## API仕様
 
-- multipart POST: `documentId`, `fileId`, `apiImportToken`, `file`。登録直前に管理者コネクタで明示的に許可された添付のみ受理。1件20MB・1資料20件まで。PDF、Word（doc/docx）、Excel（xls/xlsx）、PowerPoint（ppt/pptx）、CSV。ファイル形式を既存アプリのバリデータで検証する。
+- multipart POST: `documentId`, `fileId`, `apiImportToken`, `file`。登録直前に管理者コネクタで明示的に許可された添付のみ受理。1件20MB・1資料20件まで。PDF、Word（doc/docx）、Excel（xls/xlsx）、PowerPoint（ppt/pptx）、CSV、管理者の一時許可を利用した配布用ZIP（閲覧画面ではダウンロード専用、通常の手動添付では受け付けない）。ファイル形式を既存アプリのバリデータで検証する。
 - JSON POST: `{"action":"apiImportFinalize","documentId":"UUID","apiImportToken":"一時トークン"}`。全ての添付が一致したら新規資料を1つ作成して第1版を登録する。ユーザーの閲覧・印刷・編集画面は変更しない。
 - 常に許可の対象資料ID・添付ID・ファイル名・サイズ・SHA-256・有効期限を照合。許可は読み取り、既存資料の変更、削除には使えない。履歴に `chatgpt-import` と記録。既存の通常スタッフ用認証、権限、非公開ストレージ、削除マーカー、保存の同時実行及び重複防止は維持する。
 - 認証済み管理者接続がない場合は権限を緩和せず接続を依頼する。既存資料への差し替え・削除はこの登録APIの範囲外。既存スタッフ用機能を使用する。
@@ -43,3 +43,5 @@ Endpoint: `https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents
 
 `node --test supabase/functions/staff-documents-v1/chatgpt-import.test.mjs`
 デプロイ対象: `index.ts`、`core.mjs`、`chatgpt-import.mjs`。既存関数のカスタム認証設定を変更しない。
+
+配布用ZIPを利用するには、非公開バケット `step-staff-documents` の既存 MIME 許可一覧に `application/zip` を追加する。既存 MIME・サイズ制限・非公開設定は維持する。

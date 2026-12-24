@@ -71,11 +71,11 @@ const deps={
  deleteDocument,
  save:async(doc:unknown,revision:number,code:string,mutationId:string,hash:string)=>pg('rpc/staff_documents_save',{method:'POST',body:JSON.stringify({p_doc:doc,p_expected:revision,p_actor:code,p_mutation:mutationId,p_hash:hash})})
 };
-async function uploadWithLease(f:FormData,a:{code:string,level:number}){
+async function uploadWithLease(f:FormData,a:{code:string,level:number},allowZip=false){
  if(a.level<3)throw new AppError(403,'資料の登録・変更には権限3以上が必要です。');
  const id=uuid(f.get('documentId')),lease=crypto.randomUUID();
  await pg('rpc/staff_documents_upload_begin',{method:'POST',body:JSON.stringify({p_id:id,p_lease:lease})});
- try{return await uploadDocument(f,a,deps);}
+ try{return await uploadDocument(f,a,deps,{allowZip});}
  finally{try{await pg('staff_document_upload_leases?lease_id=eq.'+lease,{method:'DELETE'});}catch{console.error('Document upload lease cleanup failed');}}
 }
 async function findImportGrant(id:string){return (await pg('staff_document_imports?document_id=eq.'+uuid(id)+'&limit=1'))[0];}

@@ -18,7 +18,7 @@ import uuid
 ENDPOINT = "https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1"
 CATEGORIES = ["季節講習","模試","学習資料","進路資料","教室案内","申込書・届出","講師","その他"]
 GRADES = ["小学生","中1","中2","中3","高校生","保護者","講師"]
-EXTS = {"pdf","xlsx","xls","docx","doc","pptx","ppt","csv"}
+EXTS = {"pdf","xlsx","xls","docx","doc","pptx","ppt","csv","zip"}
 MAX_BYTES = 20*1024*1024
 
 def hash_bytes(b): return hashlib.sha256(b).hexdigest()

@@ -32,7 +32,7 @@ function updateYearFilter(){const selected=$('filterYear').value;$('filterYear')
 function date(s){return new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric'}).format(new Date(s));}
 const fileTypes={pdf:'PDF',xlsx:'Excel',xls:'Excel',docx:'Word',doc:'Word',pptx:'PowerPoint',ppt:'PowerPoint',csv:'CSV'};
 function fileExt(name){return String(name||'').match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase()||'';}
-function fileLabel(file){return fileTypes[fileExt(file?.name)]||'ファイル';}
+function fileLabel(file){const ext=fileExt(file?.name);return ext==='zip'?'ZIP':fileTypes[ext]||'ファイル';}
 function isPdf(file){return fileExt(file?.name)==='pdf';}
 function size(n){return (n/1024/1024).toFixed(1)+'MB';}
 function button(text,fn,cls='button'){const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;}
@@ -135,8 +135,8 @@ function attachmentRow(d,f,highlight=false){
  name.append(node('span',fileLabel(f),'filetype'),node('strong',f.name),node('span',size(f.size||0),'muted'));item.append(name);
  const actions=node('div','','actions');
  if(isPdf(f))actions.append(button('PDFを開く',()=>openFile(d,f.id,'open'),'button primary small'),button('印刷',()=>openFile(d,f.id,'print'),'button small'));
- else actions.append(button('開く',()=>openPreview(d,f),'button primary small'));
- actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),'button small'),copyButton(d,f,'リンクコピー'));
+ else if(fileExt(f.name)!=='zip')actions.append(button('開く',()=>openPreview(d,f),'button primary small'));
+ actions.append(button('ダウンロード',()=>openFile(d,f.id,'download'),fileExt(f.name)==='zip'?'button primary small':'button small'),copyButton(d,f,'リンクコピー'));
  item.append(actions);return item;
 }
 function deleteButton(d){return button(d.deleting?'削除を再試行':'完全削除',()=>askDelete(d),'textbutton dangertext');}
