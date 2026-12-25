@@ -425,6 +425,11 @@ textarea{
 }
 .cardFooterActions .portalBtn{min-height:24px;padding:3px 6px;font-size:.7rem;line-height:1}
 .appSlot.hasDescription .app{padding-bottom:35px}
+.appSlot.hasDescription .app#stepKktCard{padding-bottom:12px}
+.appSlot .kktDescription{margin:5px 0 0;padding:12px 12px 36px;border:1px solid var(--line);border-radius:14px;background:var(--white);overflow-wrap:anywhere}
+.appSlot .kktDescription[hidden]{display:none!important}
+.kktDescription .kktHelpLink{display:inline-block;margin-top:8px;color:var(--accent-strong);font-weight:800;text-decoration:underline;text-underline-offset:3px;line-height:1.5}
+.kktDescription .kktHelpLink:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #homePage .app[data-custom-color]{
   background:var(--card-custom-bg);border-color:var(--card-custom-border);color:#17324d;
 }
@@ -1719,6 +1724,18 @@ async function saveAdminQrData(){
     actions.className = 'cardQuickActions';
     const description = card.querySelector('.desc');
     if (description) {
+      // Keep the help link outside the KKT launch anchor (no nested links).
+      if (card.id === 'stepKktCard') {
+        description.classList.add('kktDescription');
+        const help = document.createElement('a');
+        help.className = 'kktHelpLink';
+        help.href = 'staff_documents.html?document=b395a18d-3a84-43be-8147-08934abc055b';
+        help.target = '_blank';
+        help.rel = 'noopener noreferrer';
+        help.textContent = 'アマゾンタブレットで声が出ない場合の設定方法（資料）';
+        description.append(document.createElement('br'), help);
+        slot.append(description);
+      }
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'portalBtn';
