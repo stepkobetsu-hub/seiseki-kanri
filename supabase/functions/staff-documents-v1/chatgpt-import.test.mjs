@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {digest,uploadDocument} from './core.mjs';
-import {IMPORT_MODE,importGrant,chatgptUpload,chatgptFinalize} from './chatgpt-import.mjs';
+import {IMPORT_MODE,REPLACE_MODE,STAGED_REPLACE_MODE,isModernImportMode,importGrant,chatgptUpload,chatgptFinalize,chatgptStagedReplace} from './chatgpt-import.mjs';
 
 async function fixture(){
  const documentId=crypto.randomUUID(),mutationId=crypto.randomUUID(),token='a'.repeat(64);
@@ -10,16 +10,16 @@ async function fixture(){
  const doc={id:documentId,title:'API test',category:'その他',campus:'共通',academic_year:'2027年度',grades:[],description:'test',archived:true,pinned:false,current_file_id:files[0].id,file_ids:files.map(f=>f.id),search_reading:''};
  const row={document_id:documentId,token_hash:await digest(token),expires_at:new Date(Date.now()+30*60000).toISOString(),metadata:{mode:IMPORT_MODE,document:doc,mutationId,files}};
  const find=async id=>id===documentId?row:null;
- const stored=new Map(),objects=new Map(),saved=[];
- const deps={file:async id=>stored.get(id),put:async(path,bytes)=>objects.set(path,bytes),insertFile:async f=>stored.set(f.id,f),save:async (d,rev,actor,mut,hash)=>{
-  assert.equal(rev,0); assert.equal(actor,'chatgpt-import'); assert.equal(mut,mutationId); assert.equal(d.id,documentId);
-  if(saved.length){assert.equal(saved[0].hash,hash);return {success:true,id:d.id,revision:1,replayed:true};}
-  saved.push({d,hash});return {success:true,id:d.id,revision:1};
+ const stored=new Map(),objects=new Map(),saved=[];let current=0;
+ const deps={currentRevision:async()=>current,file:async id=>stored.get(id),put:async(path,bytes)=>objects.set(path,bytes),insertFile:async f=>stored.set(f.id,f),save:async (d,rev,actor,mut,hash)=>{
+  assert.equal(rev,row.metadata.expectedRevision||0); assert.equal(actor,'chatgpt-import'); assert.equal(mut,mutationId); assert.equal(d.id,documentId);
+  if(saved.length){assert.equal(saved[0].hash,hash);return {success:true,id:d.id,revision:rev+1,replayed:true};}
+  if(current!==rev)throw Object.assign(new Error('revision conflict'),{status:409});current=rev+1; saved.push({d,hash});return {success:true,id:d.id,revision:rev+1};
  }};
  const form=(f,index,t=token)=>{const d=new FormData();d.set('documentId',documentId);d.set('fileId',files[index].id);d.set('apiImportToken',t);d.set('file',f);return d;};
  const upload=(f,a,allowZip)=>uploadDocument(f,a,deps,{allowZip});
  const finalize=()=>chatgptFinalize({documentId,apiImportToken:token},find,deps);
- return {documentId,token,file1,file2,files,doc,row,find,stored,objects,saved,form,upload,finalize};
+ return {documentId,token,file1,file2,files,doc,row,find,stored,objects,saved,form,upload,finalize,deps,setRevision:r=>current=r};
 }
 test('reject wrong, unknown and expired capability and legacy grants',async()=>{
  const f=await fixture(); const rejects=(id,token)=>assert.rejects(importGrant(id,token,f.find),e=>e.status===401);
@@ -73,4 +73,44 @@ test('ZIP path traversal is rejected even with a valid grant',async()=>{
  meta.name=file.name;meta.size=file.size;meta.sha256=await digest(bytes);
  await assert.rejects(chatgptUpload(f.form(file,0),f.find,f.upload),e=>e.status===400);
  assert.equal(f.stored.size,0);
+});
+
+
+test('existing document replacement preserves ID and increments the approved revision',async()=>{
+ const f=await fixture();f.row.metadata.mode=REPLACE_MODE;f.row.metadata.expectedRevision=7;f.setRevision(7);
+ await chatgptUpload(f.form(f.file1,0),f.find,f.upload);
+ await chatgptUpload(f.form(f.file2,1),f.find,f.upload);
+ const result=await f.finalize();assert.equal(result.id,f.documentId);assert.equal(result.revision,8);
+ assert.equal((await f.finalize()).replayed,true);assert.equal(f.saved.length,1);
+});
+test('replacement requires positive expected revision and refuses stale edits',async()=>{
+ const f=await fixture();f.row.metadata.mode=REPLACE_MODE;f.row.metadata.expectedRevision=0;
+ await assert.rejects(importGrant(f.documentId,f.token,f.find),e=>e.status===400);
+ f.row.metadata.expectedRevision=3;f.setRevision(4);
+ await chatgptUpload(f.form(f.file1,0),f.find,f.upload);
+ await chatgptUpload(f.form(f.file2,1),f.find,f.upload);
+ await assert.rejects(f.finalize(),e=>e.status===409);assert.equal(f.saved.length,0);
+});
+async function stage(f){
+ const m=f.row.metadata;m.mode=STAGED_REPLACE_MODE;m.expectedRevision=2;m.ready=true;
+ m.payloads={};for(let i=0;i<f.files.length;i++){const bytes=new Uint8Array(await [f.file1,f.file2][i].arrayBuffer());m.payloads[f.files[i].id]=[Buffer.from(bytes).toString('base64')];}
+ f.setRevision(2);
+ return {documentId:f.documentId,mutationId:m.mutationId};
+}
+test('private staged job only executes the exact administrator-approved replacement, without passing a token',async()=>{
+ const f=await fixture(),p=await stage(f);
+ assert.equal(isModernImportMode(REPLACE_MODE),true);assert.equal(isModernImportMode(STAGED_REPLACE_MODE),true);
+ await assert.rejects(importGrant(f.documentId,f.token,f.find),e=>e.status===401);
+ await assert.rejects(chatgptStagedReplace({...p,mutationId:crypto.randomUUID()},f.find,f.deps,f.upload),e=>e.status===401);
+ f.row.metadata.ready=false;await assert.rejects(chatgptStagedReplace(p,f.find,f.deps,f.upload),e=>e.status===401);f.row.metadata.ready=true;
+ assert.equal(f.stored.size,0);
+ const result=await chatgptStagedReplace(p,f.find,f.deps,f.upload);assert.equal(result.id,f.documentId);assert.equal(result.revision,3);assert.equal(f.stored.size,2);
+ assert.equal((await chatgptStagedReplace(p,f.find,f.deps,f.upload)).replayed,true);assert.equal(f.saved.length,1);
+});
+test('staged tampered payload and stale revisions leave old document unchanged',async()=>{
+ const f=await fixture(),p=await stage(f);const key=f.files[1].id,original=f.row.metadata.payloads[key];
+ f.row.metadata.payloads[key]=[Buffer.from('wrong').toString('base64')];
+ await assert.rejects(chatgptStagedReplace(p,f.find,f.deps,f.upload),e=>e.status===403);assert.equal(f.objects.size,0);
+ f.row.metadata.payloads[key]=original;f.setRevision(3);
+ await assert.rejects(chatgptStagedReplace(p,f.find,f.deps,f.upload),e=>e.status===409);assert.equal(f.objects.size,0);assert.equal(f.saved.length,0);
 });

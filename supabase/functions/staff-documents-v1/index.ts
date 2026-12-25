@@ -1,5 +1,5 @@
 import {AppError,MAX_BYTES,digest,uuid,uploadDocument,documentAction,permanentDelete} from './core.mjs';
-import {IMPORT_MODE,chatgptUpload,chatgptFinalize} from './chatgpt-import.mjs';
+import {isModernImportMode,chatgptUpload,chatgptFinalize,chatgptStagedReplace} from './chatgpt-import.mjs';
 const BUCKET='step-staff-documents';
 const cors={'Access-Control-Allow-Origin':'https://stepkobetsu-hub.github.io','Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store'};
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:cors});
@@ -50,6 +50,7 @@ async function deleteDocument(id:string,revision:number){
  });
 }
 const deps={
+ currentRevision:async(id:string)=>(await pg('staff_documents?select=revision&id=eq.'+uuid(id)+'&limit=1'))[0]?.revision,
  file:async(id:string)=>(await pg('staff_document_files?id=eq.'+uuid(id)+'&limit=1'))[0],
  insertFile:async(row:unknown)=>pg('staff_document_files',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(row)}),
  put:async(path:string,bytes:Uint8Array,hash:string,mime:string)=>{
@@ -95,7 +96,7 @@ Deno.serve(async(req:Request)=>{
    if(f.has('apiImportToken'))return json(await chatgptUpload(f,findImportGrant,uploadWithLease));
    if(f.has('importToken')){
     const id=uuid(f.get('documentId')),row=(await pg('staff_document_imports?document_id=eq.'+id+'&limit=1'))[0];
-    if(!row||row.metadata?.mode===IMPORT_MODE||Date.parse(row.expires_at)<Date.now()||await digest(String(f.get('importToken')))!==row.token_hash)throw new AppError(401,'取り込み権限がありません。');
+    if(!row||isModernImportMode(row.metadata?.mode)||Date.parse(row.expires_at)<Date.now()||await digest(String(f.get('importToken')))!==row.token_hash)throw new AppError(401,'取り込み権限がありません。');
     const file=f.get('file');if(!(file instanceof File)||file.size>MAX_BYTES||String(f.get('fileId'))!==row.metadata.document.current_file_id||await digest(new Uint8Array(await file.arrayBuffer()))!==row.file_hash)throw new AppError(403,'取り込み対象と一致しません。');
     await uploadWithLease(f,{code:'initial-import',level:4});
     return json(await documentAction({action:'save',document:row.metadata.document,revision:0,mutationId:row.metadata.mutationId},{code:'initial-import',level:4},deps));
@@ -105,6 +106,8 @@ Deno.serve(async(req:Request)=>{
   const raw=await bounded(req,16000);const p=JSON.parse(new TextDecoder().decode(raw));
   if(!p||typeof p!=='object'||Array.isArray(p))throw new AppError(400,'入力内容を確認してください。');
   if(p.action==='apiImportFinalize')return json(await chatgptFinalize(p,findImportGrant,deps));
+  if(p.action==='apiImportProcessStaged')return json(await chatgptStagedReplace(p,findImportGrant,deps,uploadWithLease));
   return json(await documentAction(p,await actor(p.token),deps));
  }catch(e){if(e instanceof AppError)return json({success:false,error:e.message},e.status);if(e instanceof SyntaxError)return json({success:false,error:'入力内容を確認してください。'},400);console.error('Staff document request failed');return json({success:false,error:'資料の保存先に接続できませんでした。入力を残したまま、再度お試しください。'},503);}
 });
+

@@ -1,47 +1,65 @@
-# 個別指導STEP 配布物・資料 — ChatGPT直接登録API
+# 個別指導STEP 配布物・資料 — ChatGPT直接登録・差し替えAPI
 
-対象： [配布物・資料](https://stepkobetsu-hub.github.io/seiseki-kanri/staff_documents.html)
+対象：[配布物・資料](https://stepkobetsu-hub.github.io/seiseki-kanri/staff_documents.html)
 Supabase project: `wisedgcgwaebtkprdhth`
 Endpoint: `https://wisedgcgwaebtkprdhth.supabase.co/functions/v1/staff-documents-v1`
 
-## ChatGPTで資料登録を依頼された場合
+## ChatGPTに登録・差し替えを依頼された場合
 
-**ユーザー自身にダウンロード・添付を求める必要はない。** ユーザーが登録を指示したファイルだけを登録する。事前に既存資料の題名、添付ファイル名、ハッシュ等を必要な範囲で照合し、重複登録や意図しない差し替えを避ける。個人情報を含むファイルの送信先は指示された資料アプリに限定し、他サービスにコピーしない。
+ユーザーにダウンロードや手動添付を求める必要はない。ユーザーの指示に一致する資料・添付だけを処理する。既存の同一資料を新規登録しない。認証済みの Supabase 管理者コネクタで現行の資料ID、版番号、ファイル名・SHA-256、添付一覧、メタデータを照合する。差し替えは同じ資料IDに新しい版を追加し、旧添付を変更履歴に保持する。
 
-1. ユーザーが指定したファイルを作業環境に用意する。Libraryに既に保存されている正本を使う場合は、正しいファイル・版を特定して許可された手順で取り込む。
-2. このリポジトリの `scripts/register_staff_documents.py` を取得して使用する（Python 3標準ライブラリのみ）。
-3. 例：
+`scripts/register_staff_documents.py` は Python 3 標準ライブラリのみで使用可能。
 
-   ```sh
-   python scripts/register_staff_documents.py prepare \
-     --state-dir ./private-registration-UNIQUE \
-     --title '2027年度 高校生向け案内' \
-     --category '教室案内' --campus '共通' --year '2027年度' \
-     --grade '中3' --grade '高校生' --grade '保護者' \
-     --description '資料の説明' --reading 'こうこうせい' --pin \
-     /absolute/path/案内.pdf /absolute/path/申込書.docx
-   ```
+### 新規登録（従来どおり）
 
-4. 出力された `grant.sql` の内容だけを、ユーザーが認証済みの Supabase コネクタの SQL 実行機能で対象プロジェクトに実行する。管理者接続が必要。発行時に一度限りの書込み許可を作成し、30分で期限切れとなる。生のトークンはスクリプトの非公開state.jsonだけに残す。公開・Gitコミット・チャットへの貼付禁止。
-5. 同じ作業環境で：
+```sh
+python scripts/register_staff_documents.py prepare \
+  --state-dir ./private-registration-UNIQUE \
+  --title '2027年度 高校生向け案内' \
+  --category '教室案内' --campus '共通' --year '2027年度' \
+  --grade '中3' --grade '高校生' --grade '保護者' \
+  --description '資料の説明' --reading 'こうこうせい' --pin \
+  /absolute/path/案内.pdf /absolute/path/申込書.docx
+```
 
-   ```sh
-   python scripts/register_staff_documents.py upload --state-dir ./private-registration-UNIQUE
-   ```
+### 既存資料の差し替え
 
-6. success、document ID、fileCount、revision=1 を確認する。Supabaseで `staff_documents` の対象ID、`staff_document_versions` の第1版、`staff_document_files` の件数・ファイル名・サイズ・SHA-256を照合する。別チャットでもこの手順を使用する。未成功なら原因の確認後、同じ許可・同じstateで再送できる（30分の有効期限内）。成功後はstateファイルを削除する。取り込み失敗が継続する場合は新規許可を作る前に登録状態を確認する。
+対象資料をSQLで読み、現在の内容・添付と版番号を照合。**下の例は添付一覧全体を指定したファイルで置き換える。** 他の添付を残す場合は、必要なファイルも添付一覧に含め、ユーザーの指定と照合する。資料名・分類・校舎・年度・対象・説明・よみ・お気に入り・アーカイブは現行値を基本とし、指示された変更だけ反映する。
 
-## API仕様
+```sh
+python scripts/register_staff_documents.py prepare \
+  --state-dir ./private-replacement-UNIQUE \
+  --replace-id '<確認済み資料UUID>' --expected-revision 1 \
+  --title '<現行の資料名>' --category '講師' --campus '共通' --year '通年' \
+  --grade '講師' --description '<更新後の説明>' --reading '<現行のよみ>' \
+  /absolute/path/最新版.zip
+```
 
-- multipart POST: `documentId`, `fileId`, `apiImportToken`, `file`。登録直前に管理者コネクタで明示的に許可された添付のみ受理。1件20MB・1資料20件まで。PDF、Word（doc/docx）、Excel（xls/xlsx）、PowerPoint（ppt/pptx）、CSV、管理者の一時許可を利用した配布用ZIP（閲覧画面ではダウンロード専用、通常の手動添付では受け付けない）。ファイル形式を既存アプリのバリデータで検証する。
-- JSON POST: `{"action":"apiImportFinalize","documentId":"UUID","apiImportToken":"一時トークン"}`。全ての添付が一致したら新規資料を1つ作成して第1版を登録する。ユーザーの閲覧・印刷・編集画面は変更しない。
-- 常に許可の対象資料ID・添付ID・ファイル名・サイズ・SHA-256・有効期限を照合。許可は読み取り、既存資料の変更、削除には使えない。履歴に `chatgpt-import` と記録。既存の通常スタッフ用認証、権限、非公開ストレージ、削除マーカー、保存の同時実行及び重複防止は維持する。
-- 認証済み管理者接続がない場合は権限を緩和せず接続を依頼する。既存資料への差し替え・削除はこの登録APIの範囲外。既存スタッフ用機能を使用する。
-- SQLに生のトークン、サービスロールキー、スタッフセッションを含めない。許可の発行は既存管理者のみができる。許可行の有効期限後はトークンは無効。期限切れ許可行は管理者が対象を確認して整理できる。
+発行された `grant.sql` を認証済みSupabase管理者コネクタで実行（必ず1行の許可が作成されたことを確認）。別の有効な許可がある場合・版が変わった場合は停止して再確認。準備後のファイル変更は禁止。
 
-## メンテナンス
+直接HTTPが利用できる場合は次を実行する。
 
-`node --test supabase/functions/staff-documents-v1/chatgpt-import.test.mjs`
-デプロイ対象: `index.ts`、`core.mjs`、`chatgpt-import.mjs`。既存関数のカスタム認証設定を変更しない。
+```sh
+python scripts/register_staff_documents.py upload --state-dir ./private-replacement-UNIQUE
+```
 
-配布用ZIPを利用するには、非公開バケット `step-staff-documents` の既存 MIME 許可一覧に `application/zip` を追加する。既存 MIME・サイズ制限・非公開設定は維持する。
+ファイル名・サイズ・SHA-256・保存後の資料IDと版番号を照合。版は expected-revision + 1。再送は同じmutationIdを使い、重複版を作らない。別の編集が先に保存された場合は競合エラーとなる。旧版ストレージは削除しない。
+
+### 作業環境から直接HTTPに接続できない場合（差し替え用）
+
+`prepare` の同じ引数に `--connector-stage` を追加する。合計20MBまで。ツールのSQLサイズ制限に合わせてファイルを分割し、非公開の一時許可行を使う。**生のトークン・ファイル内容をGit、チャット本文、外部サービスに保存しない。実行先は同じSupabaseプロジェクトのみ。**
+
+1. `grant.sql` を実行し、1行の新規許可を確認。
+2. `stage-001.sql` から番号順に全SQLを実行。各回1行が更新されたことを確認。（同じチャンクの二重追加は防止される。0行なら状態を確認。）
+3. `run.sql` を1回実行。受け取った request_id を `net._http_response` の該当行で確認する。通知には資料ID・mutationIdだけを含み、秘密鍵・トークン・ファイル本体は含まない。承認済み一時許可で明示的に ready にした仕事だけを実行する。
+4. 応答が成功しない場合は先に現行資料と添付を確認。未完了か結果が失われた場合に限り同じ許可の `retry.sql` を再送できる。既存版が競合したら停止し新しい版を確認する。
+5. `staff_documents`、`staff_document_versions`、`staff_document_files`、`storage.objects` で資料ID、版、1点ごとの名前・サイズ・SHA-256、ストレージ存在、旧版の保持を確認。成功したら `cleanup.sql` を実行し、一時許可・ステージ済みバイトを除去してローカルの私的作業ディレクトリを削除する。失敗した許可は期限満了を確認して対象を限定して整理。
+
+## API仕様と安全性
+
+- 新規 `chatgpt-batch-v1` は新規資料用、差し替え `chatgpt-replace-v1` は対象既存資料・正の expectedRevision に限定。Multipart POST `documentId,fileId,apiImportToken,file`。JSON POST `apiImportFinalize`。管理者が発行する30分のハッシュ照合付き許可で、ファイルID・名前・サイズ・SHA-256・順番・メタデータ・mutationIdを固定する。
+- コネクタ経由 `chatgpt-staged-replace-v1` は同じ管理者専用許可テーブルに添付バイトを分割して格納し、readyを明示してからJSON `apiImportProcessStaged` を通知。通知だけでは許可行・データ・結果を変更・読取できない。期限、対象資料ID、mutationId、expectedRevision、すべてのファイルのハッシュをチェック。通常のアップロードリース、ZIP構造検証、既存の保存RPCを使用する。
+- 1ファイル20MB・1資料20件。コネクタステージ方式は合計20MBまで。PDF、Word（doc/docx）、Excel（xls/xlsx）、PowerPoint（ppt/pptx）、CSV、管理者一時許可による配布用ZIP。通常の手動添付にZIPを追加する権限緩和は行わない。
+- 既存のカスタムスタッフ権限・非公開バケット・RLS・削除マーカー・履歴保持・重複防止は維持。認証済み管理者接続がない場合は停止する。常時有効な秘密鍵やスタッフセッションをSQL、コード、利用者画面に含めない。
+- テスト：`node --test supabase/functions/staff-documents-v1/chatgpt-import.test.mjs`。デプロイ対象は `index.ts`、`core.mjs`、`chatgpt-import.mjs`。既存のカスタム認証設定は変更しない。
+- 2026-12-25：本番関数version 13。同じ既存資料IDのシート検索配布用ZIPを第1版→第2版へ差し替え、SHA-256・ストレージ・旧版保持を確認。権限の緩和なし。
