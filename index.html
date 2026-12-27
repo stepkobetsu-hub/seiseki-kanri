@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261227-entrance-exam-links -->
+<!-- staff-app-version:20261227-entrance-exam-compact -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -414,16 +414,21 @@ textarea{
 .appSlot .ico img{width:34px;height:34px}
 .appSlot .desc{margin-top:8px}
 .appSlot .go{display:none}
-.appSlot.entranceExamSlot{border:1px solid #a9c8ed;border-radius:21px;padding-bottom:34px;background:var(--white);overflow:visible}
-.appSlot.entranceExamSlot #entranceExamCard{min-height:0;border:0;box-shadow:none;border-radius:20px 20px 0 0;padding:12px;gap:11px}
-.appSlot.entranceExamSlot #entranceExamCard:hover{transform:none}
-.appSlot #entranceExamCard .go{display:block;margin-top:0;padding:13px 10px;background:#145fc1;color:#fff;border-radius:12px;text-align:center;font-size:1rem;font-weight:900;line-height:1.45}
-.appSlot #entranceExamCard:hover .go{background:#0e4896}
-.entranceExamPrivate{display:block;margin:8px 12px 4px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--white);color:var(--accent-strong);text-decoration:none;text-align:center;font-weight:800;font-size:.86rem;line-height:1.45}
-.entranceExamPrivate:hover{background:var(--lavender)}
-.entranceExamPrivate:focus-visible,#entranceExamCard:focus-visible{outline:3px solid #e3a008;outline-offset:2px}
-.entranceExamSlot:has(#entranceExamCard:target){outline:3px solid #2563eb;outline-offset:3px}
+/* Match the standard 94px card; keep both exam links next to the footer controls. */
+.appSlot.entranceExamSlot #entranceExamCard{padding:10px 12px 32px;justify-content:center}
+.appSlot.entranceExamSlot.hasDescription #entranceExamCard{padding-bottom:35px}
+.entranceExamLinks{position:absolute;left:12px;right:102px;bottom:6px;z-index:1;display:flex;align-items:center;gap:4px}
+.entranceExamLinks a{display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:3px 7px;border:1px solid var(--line);border-radius:7px;background:var(--white);color:var(--accent-strong);text-decoration:none;text-align:center;font-weight:800;font-size:.72rem;line-height:1;white-space:nowrap}
+.entranceExamLinks .entranceExamPublic{background:#145fc1;border-color:#145fc1;color:#fff}
+.entranceExamLinks .entranceExamPublic:hover{background:#0e4896;border-color:#0e4896}
+.entranceExamLinks .entranceExamPrivate:hover{background:var(--lavender)}
+.entranceExamLinks a:focus-visible,#entranceExamCard:focus-visible{outline:3px solid #e3a008;outline-offset:2px}
+.entranceExamSlot:has(#entranceExamCard:target){outline:3px solid #2563eb;outline-offset:3px;border-radius:var(--alt-radius,21px)}
 #entranceExamCard{scroll-margin-top:16px}
+@media(max-width:300px){
+  .entranceExamLinks{left:9px;gap:3px}
+  .entranceExamLinks a{padding-inline:3px;font-size:.67rem}
+}
 .cardQuickActions{
   position:absolute;top:11px;right:9px;z-index:1;
   display:flex;align-items:center;gap:3px;
@@ -1811,13 +1816,28 @@ async function saveAdminQrData(){
     footer.append(appearanceButton, stashButton(slot, true));
     if (card.id === 'entranceExamCard') {
       slot.classList.add('entranceExamSlot');
+      const links = document.createElement('div');
+      links.className = 'entranceExamLinks';
+      links.setAttribute('role', 'group');
+      links.setAttribute('aria-label', '入試過去問題のリンク');
+      const publicLink = document.createElement('a');
+      publicLink.className = 'entranceExamPublic';
+      publicLink.href = card.href;
+      publicLink.target = '_blank';
+      publicLink.rel = 'noopener noreferrer';
+      publicLink.textContent = '公立入試';
+      publicLink.title = '公立高校入試の過去問題を開く';
+      publicLink.setAttribute('aria-label', publicLink.title);
       const privateLink = document.createElement('a');
       privateLink.className = 'entranceExamPrivate';
       privateLink.href = 'https://drive.google.com/drive/folders/18pw_iEaXBAD_JX1RDZM8I3daBuGjtdsv?usp=drive_link';
       privateLink.target = '_blank';
       privateLink.rel = 'noopener noreferrer';
-      privateLink.textContent = '私立高校・その他の過去問題（Google Drive） ↗';
-      slot.append(privateLink);
+      privateLink.textContent = '私立・その他';
+      privateLink.title = '私立高校・その他の過去問題（Google Drive）';
+      privateLink.setAttribute('aria-label', privateLink.title);
+      links.append(publicLink, privateLink);
+      slot.append(links);
     }
     slot.append(actions, footer);
     syncSlotVisibility(slot);
