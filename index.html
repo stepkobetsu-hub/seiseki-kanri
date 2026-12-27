@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- staff-app-version:20261224-home-layout-sync -->
+<!-- staff-app-version:20261227-entrance-exam-links -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5eaff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -414,6 +414,16 @@ textarea{
 .appSlot .ico img{width:34px;height:34px}
 .appSlot .desc{margin-top:8px}
 .appSlot .go{display:none}
+.appSlot.entranceExamSlot{border:1px solid #a9c8ed;border-radius:21px;padding-bottom:34px;background:var(--white);overflow:visible}
+.appSlot.entranceExamSlot #entranceExamCard{min-height:0;border:0;box-shadow:none;border-radius:20px 20px 0 0;padding:12px;gap:11px}
+.appSlot.entranceExamSlot #entranceExamCard:hover{transform:none}
+.appSlot #entranceExamCard .go{display:block;margin-top:0;padding:13px 10px;background:#145fc1;color:#fff;border-radius:12px;text-align:center;font-size:1rem;font-weight:900;line-height:1.45}
+.appSlot #entranceExamCard:hover .go{background:#0e4896}
+.entranceExamPrivate{display:block;margin:8px 12px 4px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--white);color:var(--accent-strong);text-decoration:none;text-align:center;font-weight:800;font-size:.86rem;line-height:1.45}
+.entranceExamPrivate:hover{background:var(--lavender)}
+.entranceExamPrivate:focus-visible,#entranceExamCard:focus-visible{outline:3px solid #e3a008;outline-offset:2px}
+.entranceExamSlot:has(#entranceExamCard:target){outline:3px solid #2563eb;outline-offset:3px}
+#entranceExamCard{scroll-margin-top:16px}
 .cardQuickActions{
   position:absolute;top:11px;right:9px;z-index:1;
   display:flex;align-items:center;gap:3px;
@@ -816,6 +826,14 @@ textarea{
           <p class="desc">講習案内・模試・進路資料を分類、校舎、年度、対象で検索。PDFの閲覧・ダウンロード・印刷。登録・差し替えは権限3以上。</p>
         </div>
         <div class="go">資料を探す</div>
+      </a>
+
+      <a data-home-priority="1" class="app featured featured-documents" id="entranceExamCard" href="https://zenkenmoshi.jp/past-exam/" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico" aria-hidden="true">📚</span><span>入試過去問題</span></div>
+          <p class="desc">先生用。公立高校入試は愛知全県模試の過去問ページへ。私立高校などの問題はGoogle Driveで閲覧します（共有権限が必要です）。</p>
+        </div>
+        <div class="go">公立高校入試の過去問題を開く ↗</div>
       </a>
 
       <a data-home-priority="2" class="app featured featured-meeting" href="meeting_memo.html">
@@ -1321,6 +1339,13 @@ function showStaffHome(name, permissionLevel){
     timetableInputCard.classList.toggle('hidden', !['2','3','4'].includes(String(permissionLevel || '').trim()));
   }
   StepCardSort.restore(getSavedStaffAuth()?.code || document.getElementById('staffCode').value.trim());
+  if (location.hash === '#entranceExamCard' && !window.entranceExamLinkFocused) {
+    window.entranceExamLinkFocused = true;
+    requestAnimationFrame(() => {
+      const card = document.getElementById('entranceExamCard');
+      if (card && !card.closest('.appSlot')?.hidden) card.scrollIntoView({block:'center'});
+    });
+  }
 }
 
 async function staffLogout(){
@@ -1784,6 +1809,16 @@ async function saveAdminQrData(){
       appearanceDialog.showModal();
     });
     footer.append(appearanceButton, stashButton(slot, true));
+    if (card.id === 'entranceExamCard') {
+      slot.classList.add('entranceExamSlot');
+      const privateLink = document.createElement('a');
+      privateLink.className = 'entranceExamPrivate';
+      privateLink.href = 'https://drive.google.com/drive/folders/18pw_iEaXBAD_JX1RDZM8I3daBuGjtdsv?usp=drive_link';
+      privateLink.target = '_blank';
+      privateLink.rel = 'noopener noreferrer';
+      privateLink.textContent = '私立高校・その他の過去問題（Google Drive） ↗';
+      slot.append(privateLink);
+    }
     slot.append(actions, footer);
     syncSlotVisibility(slot);
     new MutationObserver(() => {
@@ -1995,7 +2030,14 @@ async function saveAdminQrData(){
   function applyOrder(keys) {
     const byKey = new Map(slots.map(slot => [slot.dataset.cardKey, slot]));
     const used = new Set();
-    keys.concat(slots.map(slot => slot.dataset.cardKey)).forEach(key => {
+    // Show this newly introduced card near the materials card on first visit,
+    // while honoring all existing saved order and subsequent manual moves.
+    const nextKeys = [...keys];
+    if (!nextKeys.includes('entranceExamCard')) {
+      const after = nextKeys.indexOf('staffDocumentsCard');
+      nextKeys.splice(after >= 0 ? after + 1 : 0, 0, 'entranceExamCard');
+    }
+    nextKeys.concat(slots.map(slot => slot.dataset.cardKey)).forEach(key => {
       if (byKey.has(key) && !used.has(key)) {
         grid.append(byKey.get(key));
         used.add(key);
