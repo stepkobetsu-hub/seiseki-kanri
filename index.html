@@ -936,6 +936,14 @@ textarea{
         <div class="go">別ページで開く</div>
       </a>
 
+      <a class="app primary hidden" id="payrollProcessingCard" data-required-permission="4" href="https://script.google.com/macros/s/AKfycbxCpmgFEPaEl7EykKO1MrXDCQqg_-ww8AgfVLa6WSpD6sYuUj4pG07DwI0KizIUI7Z9/exec?app=payroll" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="appTitle"><span class="ico">💴</span><span>講師給与処理</span></div>
+          <p class="desc">勤怠取込・完成版・コマ数・月別給与・給与明細確認・ゆうちょBIZ用CSV出力。管理者専用（Google管理者アカウントで認証）。</p>
+        </div>
+        <div class="go">別ページで開く</div>
+      </a>
+
       <a class="app primary hidden" id="invoicePdfCard" href="https://stepkobetsu-hub.github.io/invoice-pdf/">
         <div>
           <div class="appTitle"><span class="ico">🧾</span><span>請求書作成＆送信システム</span></div>
@@ -1322,6 +1330,9 @@ function showStaffHome(name, permissionLevel){
   });
   document.querySelectorAll('[data-required-permission="3"]').forEach(card => {
     card.classList.toggle('hidden', !['3','4'].includes(String(permissionLevel || '').trim()));
+  });
+  document.querySelectorAll('[data-required-permission="4"]').forEach(card => {
+    card.classList.toggle('hidden', String(permissionLevel || '').trim() !== '4');
   });
   const studentQrCard = document.getElementById('studentQrAppCard');
   if (studentQrCard) {
@@ -2056,6 +2067,10 @@ async function saveAdminQrData(){
     if (!nextKeys.includes('entranceExamCard')) {
       const after = nextKeys.indexOf('staffDocumentsCard');
       nextKeys.splice(after >= 0 ? after + 1 : 0, 0, 'entranceExamCard');
+    }
+    if (!nextKeys.includes('payrollProcessingCard')) {
+      const after = nextKeys.indexOf('billingSystemCard');
+      if (after >= 0) nextKeys.splice(after + 1, 0, 'payrollProcessingCard');
     }
     nextKeys.concat(slots.map(slot => slot.dataset.cardKey)).forEach(key => {
       if (byKey.has(key) && !used.has(key)) {
